@@ -1,0 +1,87 @@
+package j2llvm;
+
+import module java.base;
+
+/** Calls. Every class is known, so a call through an interface is a switch over the class number with a direct call in each arm. */
+abstract class Calls extends Pointers {
+	static final Map<String, String> DIRECT = new HashMap<>();          // methods that are one LLVM operation
+	static {
+		for (var t : List.of("I i32", "J i64")) { var p = t.split(" "); for (var e : Map.of("max", "smax", "min", "smin").entrySet()) DIRECT.put("java/lang/Math." + e.getKey() + "(" + p[0] + p[0] + ")" + p[0], e.getValue() + "." + p[1]); DIRECT.put("java/lang/Math.abs(" + p[0] + ")" + p[0], "abs." + p[1]); }
+		for (var t : List.of("F f32", "D f64")) { var p = t.split(" "); for (var e : Map.of("max", "maximum", "min", "minimum").entrySet()) DIRECT.put("java/lang/Math." + e.getKey() + "(" + p[0] + p[0] + ")" + p[0], e.getValue() + "." + p[1]); DIRECT.put("java/lang/Math.abs(" + p[0] + ")" + p[0], "fabs." + p[1]); }
+		DIRECT.put("java/lang/Math.sqrt(D)D", "sqrt.f64");
+		for (var t : List.of("Integer (I) i32", "Long (J) i64")) { var p = t.split(" "); for (var e : Map.of("bitCount", "ctpop", "numberOfLeadingZeros", "ctlz", "numberOfTrailingZeros", "cttz").entrySet()) DIRECT.put("java/lang/" + p[0] + "." + e.getKey() + p[1] + "I", e.getValue() + "." + p[2]); DIRECT.put("java/lang/" + p[0] + ".reverseBytes" + p[1] + p[1].charAt(1), "bswap." + p[2]); }
+		for (var t : List.of("Float.floatToRawIntBits(F)I", "Float.intBitsToFloat(I)F", "Double.doubleToRawLongBits(D)J", "Double.longBitsToDouble(J)D")) DIRECT.put("java/lang/" + t, "bitcast");
+	}
+
+	Calls(Compiler c, Method m) { super(c, m); }
+
+	@Override void invoke(Opcode op, String owner, String name, MethodTypeDesc d) {
+		var sig = name + d.descriptorString();
+		if (owner.equals(World.ADDRESS)) { address(name, d); return; }
+		if (owner.startsWith("[")) throw new Refusal(Rule.ARRAY, name + " of an array");
+		if (owner.equals("java/util/Objects") && name.equals("requireNonNull")) { while (d.parameterCount() > 1 && w.kind(stack.getLast()) == Kind.THROWN) { pop(); break; } if (w.kind(stack.getLast()) == Kind.NULL) throw new Refusal(Rule.NULL, name); return; }
+		var args = new Val[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) args[k] = pop();
+		for (int k = 0; k < args.length; k++) if (args[k].t().cls != null) fits(args[k].t(), World.name(d.parameterType(k)), "passed to " + name);
+		var self = op == Opcode.INVOKESTATIC ? null : pop();
+		if (name.equals("<init>")) { construct(owner, sig, d, self, args); return; }
+		if (self != null) switch (w.kind(self.t())) { case NULL -> throw new Refusal(Rule.NULL, "calling " + name); case THROWN -> throw new Refusal(Rule.STRING, name + " of " + World.dotted(self.t().cls)); default -> { if (self.t().from == Ty.THIS) throw new Refusal(Rule.THIS, World.dotted(m.owner())); } }
+		if (self == null && name.equals("values") && args.length == 0 && w.isEnum(owner)) { push(c.layout.of(d.returnType()), c.data.table(c.constants(owner), World.name(d.returnType()), World.dotted(owner) + ".values()")); return; }
+		if (owner.equals("java/util/Objects") && (name.equals("equals") || name.equals("hashCode"))) { virtual(World.OBJECT, name, name.equals("equals") ? MethodTypeDesc.of(d.returnType(), ConstantDescs.CD_Object) : MethodTypeDesc.of(d.returnType()), args[0], Arrays.copyOfRange(args, 1, args.length)); return; }
+		var target = w.resolve(owner, sig);
+		if (op == Opcode.INVOKESTATIC || op == Opcode.INVOKESPECIAL || target != null && (target.is(AccessFlag.PRIVATE) || target.is(AccessFlag.FINAL))) direct(target, d, null, self, args); else virtual(owner, name, d, self, args);
+	}
+
+	private void construct(String owner, String sig, MethodTypeDesc d, Val self, Val[] args) {
+		if (w.kind(owner) == Kind.THROWN) { made(self.t().site, World.dotted(self.t().cls) + Arrays.stream(args).filter(a -> a.t().cls != null && a.t().cls.equals(World.STRING) && a.t().text != null).map(a -> ": " + a.t().text).findFirst().orElse("")); return; }
+		if (!owner.equals(World.OBJECT) && !owner.equals(World.RECORD)) direct(w.resolve(owner, sig), d, null, self, args);
+		if (self.t().site != 0) made(self.t().site, null);
+	}
+
+	/** A call whose target is known. The result, when it is an object, is written into memory of the caller: 'into', or a new place. */
+	void direct(Method t, MethodTypeDesc d, String into, Val self, Val... args) {
+		if (t == null) throw new Refusal(Rule.UNSUPPORTED, "a call to a method without a body");
+		if (builtin(t, d, self, args)) return;
+		if (self != null && changing(self.t()) && !w.changing(t.owner())) throw shared(self.t(), "known only as " + World.dotted(t.owner()) + " in " + t.name());
+		var list = new StringJoiner(", ", "(", ")"); var r = c.layout.of(d.returnType()); var held = r != null && object(r); var out = !held ? null : into != null ? into : fresh(r.size);
+		if (held) list.add("ptr noalias " + out);
+		if (self != null) list.add("ptr " + (t.name().equals("<init>") ? self.v() : widened(self, t.owner())));
+		for (int k = 0; k < args.length; k++) { var p = d.parameterType(k); list.add(p.isPrimitive() ? args[k].t().ll + " " + args[k].v() : "ptr " + widened(args[k], World.name(p))); }
+		var f = t.is(AccessFlag.NATIVE) ? c.imported(t) : t.symbol(); if (!t.is(AccessFlag.NATIVE)) c.need(t, this);
+		if (held) { ln("call void " + f + list); push(r.fresh(changing(r)), out); } else if (r == null) ln("call void " + f + list); else { push(r, let("call " + r.ll + " " + f + list)); if (t.is(AccessFlag.NATIVE) && r == Ty.I32) convert(TypeKind.INT, TypeKind.from(d.returnType()).equals(TypeKind.BOOLEAN) ? TypeKind.BYTE : TypeKind.from(d.returnType())); }
+	}
+
+	@Override void virtual(String owner, String name, MethodTypeDesc d, Val self, Val... args) {
+		var sig = name + d.descriptorString(); var known = w.supers(self.t().cls).contains(owner) ? self.t().cls : owner; c.virtuals.add(new Virtual(known, sig)); var targets = new LinkedHashMap<String, Method>();
+		for (var k : w.concrete(known)) { var t = w.resolve(k, sig); if (t == null) throw new Refusal(Rule.UNSUPPORTED, World.dotted(k) + " has no body for " + name); targets.put(k, t); }
+		var r = c.layout.of(d.returnType()); var bad = targets.values().stream().map(c::banned).filter(java.util.Objects::nonNull).toList();
+		if (targets.isEmpty()) { var t = w.resolve(owner, sig); if (t != null && c.banned(t) != null && !w.isInterface(owner) && !owner.equals(World.OBJECT)) throw c.banned(t); ln("call void @llvm.trap()"); c.declare("llvm.trap", "void", ""); if (r != null) push(r, r.ll.equals("ptr") ? "null" : r.real() ? "0.0" : "0"); return; }
+		if (bad.size() == targets.size()) throw bad.getFirst();
+		if (targets.values().stream().map(Method::key).distinct().count() == 1) { direct(targets.firstEntry().getValue(), d, null, self, args); return; }
+		var id = classOf(self.v()); var n = tmp++; var out = r != null && object(r) ? fresh(r.size) : null; var depth = stack.size(); var arms = new StringBuilder();
+		targets.forEach((k, t) -> arms.append(" i32 ").append(w.id(k)).append(", label %V").append(n).append('_').append(w.id(k)));
+		ln("switch i32 " + id + ", label %V" + n + "_none [" + arms + " ]"); mark("V" + n + "_none"); ln("unreachable");
+		targets.forEach((k, t) -> {
+			mark("V" + n + "_" + w.id(k)); while (stack.size() > depth) stack.removeLast();
+			if (c.banned(t) != null) stop("java.lang.UnsupportedOperationException: " + name + " of a " + World.dotted(k)); else { direct(t, d, out, new Val(self.t().as(k), self.v()), args); ln("br label %V" + n + "_end"); }
+		});
+		mark("V" + n + "_end"); while (stack.size() > depth) stack.removeLast(); if (r != null) stack.add(r.fresh(changing(r)));
+	}
+
+	/** Methods of the JDK that need no body of their own here. */
+	private boolean builtin(Method t, MethodTypeDesc d, Val self, Val[] args) {
+		var key = t.key().replace("java/lang/StrictMath.", "java/lang/Math."); var f = DIRECT.get(key);
+		if (f != null && f.equals("bitcast")) { var r = c.layout.of(d.returnType()); push(r, let("bitcast " + args[0].t().ll + " " + args[0].v() + " to " + r.ll)); return true; }
+		if (f != null) {
+			var ll = args[0].t().ll; var flag = f.startsWith("abs") || f.startsWith("ct") && !f.startsWith("ctpop"); c.declare("llvm." + f, ll, ll + (args.length == 2 ? ", " + ll : flag ? ", i1" : ""));
+			var v = let("call " + ll + " @llvm." + f + "(" + ll + " " + args[0].v() + (args.length == 2 ? ", " + ll + " " + args[1].v() : flag ? ", i1 false" : "") + ")"); var r = c.layout.of(d.returnType()); push(r, r.ll.equals(ll) ? v : let("trunc i64 " + v + " to i32")); return true;
+		}
+		if (World.BOXES.contains(t.owner()) && t.name().equals("valueOf") && args.length == 1 && args[0].t().cls == null) { w.make(t.owner()); var size = c.layout.size(t.owner()); var b = fresh(size); ln("store i32 " + w.id(t.owner()) + ", ptr " + b); ln("store " + args[0].t().ll + " " + args[0].v() + ", ptr " + at(b, c.layout.place(t.owner(), "value").at())); push(new Ty(t.owner(), size), b); return true; }
+		switch (t.key()) {
+			case "java/lang/Enum.ordinal()I" -> push(Ty.I32, ordinal(self.v()));
+			case "java/lang/Enum.compareTo(Ljava/lang/Enum;)I" -> push(Ty.I32, let("sub i32 " + ordinal(self.v()) + ", " + ordinal(args[0].v())));
+			case "java/lang/Enum.equals(Ljava/lang/Object;)Z" -> push(Ty.I32, let("zext i1 " + same(self, args[0]) + " to i32"));
+			default -> { return false; }
+		}
+		return true;
+	}
+}

@@ -1,0 +1,89 @@
+package j2llvm;
+
+import module java.base;
+import java.lang.classfile.Attributes;
+
+/** The closed world: the program's classes, and the few library classes it reaches, read on demand from the running JDK. */
+final class World {
+	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "org/teavm/interop/Address";
+	static final Set<String> BOXES = Set.of("java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean");
+
+	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>(); final Set<String> user = new TreeSet<>();
+	final List<String> made = new ArrayList<>();          // every class an object is made of; the place in this list is the class number
+	private final Map<String, Set<String>> supers = new HashMap<>();
+	private final Map<String, Boolean> changing = new HashMap<>();
+
+	World(List<byte[]> program) {
+		for (var b : program) { var m = ClassFile.of().parse(b); if (!m.isModuleInfo()) user.add(add(b, m)); }
+	}
+
+	private String add(byte[] b, ClassModel m) { var c = m.thisClass().asInternalName(); classes.put(c, m); bytes.put(c, b); return c; }
+
+	/** The class that stands for a lambda, made the first time it is asked for. */
+	String lambda(String owner, InvokeDynamicInstruction d, int line) {
+		var c = Lambdas.nameOf(owner, d);
+		if (!classes.containsKey(c)) { var b = Lambdas.build(owner, d, host(owner), source(owner), line); add(b, ClassFile.of().parse(b)); if (user.contains(owner)) user.add(c); }
+		return c;
+	}
+	/** The outermost class, whose private members all classes inside it may use. */
+	String host(String c) { return get(c).findAttribute(Attributes.nestHost()).map(a -> a.nestHost().asInternalName()).orElse(c); }
+	String source(String c) { return get(c).findAttribute(Attributes.sourceFile()).map(a -> a.sourceFile().stringValue()).orElse(dotted(c)); }
+
+	ClassModel get(String c) {
+		var m = classes.get(c);
+		if (m != null || !(c.startsWith("java/") || c.startsWith("jdk/") || c.startsWith("j2llvm/rt/"))) return m;
+		try (var in = World.class.getResourceAsStream("/" + c + ".class")) { if (in != null) classes.put(c, m = ClassFile.of().parse(in.readAllBytes())); } catch (IOException e) { throw new UncheckedIOException(e); }
+		return m;
+	}
+
+	void make(String c) { if (!made.contains(c)) made.add(c); }
+	int id(String c) { return made.indexOf(c) + 1; }
+	boolean isInterface(String c) { var m = get(c); return m != null && m.flags().has(AccessFlag.INTERFACE); }
+	boolean isEnum(String c) { return supers(c).contains(ENUM); }
+	/** The enum that a constant with a body of its own belongs to. */
+	String enumOf(String c) { var up = superOf(c); return up == null || up.equals(ENUM) ? c : enumOf(up); }
+	String superOf(String c) { var m = get(c); return m == null ? null : m.superclass().map(ClassEntry::asInternalName).orElse(null); }
+
+	Set<String> supers(String c) {
+		var known = supers.get(c); if (known != null) return known;
+		var all = new LinkedHashSet<String>(); all.add(c);
+		var m = get(c); if (m != null) { m.superclass().ifPresent(s -> all.addAll(supers(s.asInternalName()))); for (var i : m.interfaces()) all.addAll(supers(i.asInternalName())); }
+		all.add(OBJECT); supers.put(c, all); return all;
+	}
+
+	/** Every class an object here can really be, when it is known as a c. */
+	List<String> concrete(String c) { return made.stream().filter(k -> supers(k).contains(c)).toList(); }
+
+	/** The method that runs for an object of class c: the class and its parents first, then the most specific default method. */
+	Method resolve(String c, String sig) {
+		for (var k = c; k != null; k = superOf(k)) { var m = own(k, sig); if (m != null && (m.model().code().isPresent() || m.is(AccessFlag.NATIVE))) return m; }
+		Method best = null;
+		for (var i : supers(c)) if (isInterface(i)) { var m = own(i, sig); if (m != null && m.model().code().isPresent() && (best == null || supers(i).contains(best.owner()))) best = m; }
+		return best;
+	}
+	private Method own(String c, String sig) { var k = get(c); if (k == null) return null; for (var m : k.methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) return new Method(c, m); return null; }
+
+	Kind kind(String c) {
+		if (c == null) return Kind.NUMBER;
+		if (c.equals("null")) return Kind.NULL;
+		if (c.startsWith("[")) return Kind.TABLE;
+		if (c.equals(ADDRESS)) return Kind.POINTER;
+		return c.equals(STRING) || c.equals("java/lang/CharSequence") || supers(c).contains(THROWABLE) ? Kind.THROWN : Kind.VALUE;
+	}
+	Kind kind(Ty t) { return kind(t.cls); }
+
+	/** True for a class whose objects can change after they are made: such an object may never be copied. */
+	boolean changing(String c) {
+		if (kind(c) != Kind.VALUE || isInterface(c) || c.equals(OBJECT) || c.equals(RECORD) || isEnum(c) || BOXES.contains(c)) return false;
+		var known = changing.get(c); if (known != null) return known;
+		changing.put(c, false);
+		var r = classes.keySet().stream().toList().stream().filter(k -> supers(k).contains(c) || supers(c).contains(k)).anyMatch(k -> fields(k).anyMatch(f -> !f.flags().has(AccessFlag.FINAL) || changing(name(f.fieldTypeSymbol()))));
+		changing.put(c, r); return r;
+	}
+	Stream<FieldModel> fields(String c) { var m = get(c); return m == null ? Stream.empty() : m.fields().stream().filter(f -> !f.flags().has(AccessFlag.STATIC)); }
+
+	/** The internal name of a class, the descriptor of an array, null for a number. */
+	static String name(ClassDesc d) { var s = d.descriptorString(); return d.isPrimitive() ? null : d.isArray() ? s : s.substring(1, s.length() - 1); }
+	static String dotted(String c) { return c.replace('/', '.'); }
+	static ClassDesc desc(String c) { return c.startsWith("[") ? ClassDesc.ofDescriptor(c) : ClassDesc.ofInternalName(c); }
+}

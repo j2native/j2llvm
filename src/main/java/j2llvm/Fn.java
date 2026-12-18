@@ -1,0 +1,131 @@
+package j2llvm;
+
+import module java.base;
+import java.lang.classfile.Attributes;
+
+/** One method, from bytecode to LLVM's text, in a single pass: the stack maps javac wrote give the types wherever two ways meet. */
+final class Fn extends Calls {
+	final MethodTypeDesc desc; final boolean isStatic, starts; final List<CodeElement> code; final int params;
+	final Map<Label, StackMapFrameInfo> frames = new HashMap<>(); final Map<Label, Integer> handlers = new HashMap<>(); final Map<Label, String> names = new HashMap<>(); final Map<Label, List<Boolean>> moved = new HashMap<>(); final List<Label> here = new ArrayList<>();
+
+	Fn(Compiler c, Method m) {
+		super(c, m); desc = m.desc(); isStatic = m.is(AccessFlag.STATIC); starts = m.name().equals("<init>") && !w.changing(m.owner());
+		var model = m.model().code().orElseThrow(); code = model.elementList(); params = (isStatic ? 0 : 1) + desc.parameterList().stream().mapToInt(p -> TypeKind.from(p).slotSize()).sum();
+		((CodeAttribute) model).findAttribute(Attributes.stackMapTable()).ifPresent(a -> a.entries().forEach(f -> frames.put(f.target(), f)));
+		for (int i = 0; i < code.size(); i++) if (code.get(i) instanceof LabelTarget t) { var at = i; model.exceptionHandlers().stream().filter(h -> h.handler().equals(t.label())).findFirst().ifPresent(_ -> handlers.put(t.label(), at)); }
+	}
+	@Override int params() { return params; }
+
+	String text() {
+		if (m.is(AccessFlag.SYNCHRONIZED)) throw new Refusal(Rule.IDENTITY, "synchronized");
+		handlers.values().forEach(this::stops);
+		for (var e : code) if (e instanceof LineNumber l) { line = l.line(); break; }
+		var r = c.layout.of(desc.returnType()); var sig = new StringJoiner(", "); if (r != null && object(r)) sig.add("ptr noalias %ret");
+		var stored = code.stream().filter(e -> e instanceof StoreInstruction s && s.typeKind() == TypeKind.REFERENCE).map(e -> ((StoreInstruction) e).slot()).collect(Collectors.toSet());
+		int k = 0; if (!isStatic) { sig.add("ptr %this"); var t = c.layout.ref(m.owner()); lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); k = 1; }
+		for (int i = 0; i < desc.parameterCount(); i++) { var t = c.layout.of(desc.parameterType(i)); sig.add(t.ll + " %p" + i); parameter(k, t, "%p" + i, stored.contains(k)); k += t.wide() ? 2 : 1; }
+		for (var e : code) switch (e) { case LineNumber l -> line = l.line(); case LabelTarget t -> label(t.label()); case Instruction i when open -> { var f = compared; compared = null; instruction(i, f); here.clear(); } default -> { } }
+		var out = new StringBuilder("define internal " + (r == null || object(r) ? "void" : r.ll) + " " + m.symbol() + "(" + sig + ") #0 {\n");
+		slots.forEach((n, t) -> out.append("  ").append(n).append(" = alloca ").append(t).append('\n')); blocks.forEach((n, s) -> out.append("  ").append(n).append(" = alloca [").append(s).append(" x i8], align 8\n"));
+		return out.append(body).append("}\n\n").toString();
+	}
+	private void parameter(int k, Ty t, String p, boolean stored) {
+		switch (w.kind(t)) {
+			case NUMBER -> ln("store " + t.ll + " " + p + ", ptr " + slot("l" + k, t.ll));
+			case VALUE -> { if (!stored) lent.put(k, p); else if (!changing(t)) copy(block("l" + k, t.size), p, t.size); else throw shared(t, "a parameter is given a new object"); locals.put(k, t.from(k)); }
+			case THROWN -> locals.put(k, t);
+			default -> { ln("store ptr " + p + ", ptr " + slot("l" + k, "ptr")); locals.put(k, t); }
+		}
+	}
+	/** A handler that can only end in another throw changes nothing here, because the first exception has already stopped the program. */
+	private void stops(int at) {
+		for (var i = at; i < code.size(); i++) switch (code.get(i)) {
+			case LineNumber l -> line = l.line(); case ThrowInstruction _ -> { return; }
+			case BranchInstruction _, TableSwitchInstruction _, LookupSwitchInstruction _, ReturnInstruction _ -> throw new Refusal(Rule.CATCH, "in " + m.name()); default -> { }
+		}
+	}
+
+	private String name(Label l) { return names.computeIfAbsent(l, _ -> "L" + names.size()); }
+	private void label(Label l) {
+		here.add(l); var f = frames.get(l); if (f == null || handlers.containsKey(l)) return;
+		if (open) { settle(); meets(l); end("br label %" + name(l)); }
+		mark(name(l)); locals.clear(); stack.clear(); int k = 0;
+		for (var v : f.locals()) { var t = type(v); if (t != null) { if (object(t) && t.site == 0) { if (!lent.containsKey(k)) block("l" + k, t.size); t = t.from(k == 0 && starts ? Ty.THIS : k); } locals.put(k, t); } k += t != null && t.wide() ? 2 : 1; }
+		var free = moved.get(l); for (var v : f.stack()) { var t = type(v); var i = stack.size(); if (object(t) && t.site == 0) { if (changing(t)) t = t.from(Ty.UNKNOWN).fresh(free != null && free.get(i)); else block("b" + i, t.size); } stack.add(t); }
+	}
+	/** Checks one way into a label against what the code after the label expects. */
+	private void meets(Label l) {
+		var f = frames.get(l); int k = 0;
+		for (var v : f.locals()) { var t = type(v); var now = locals.get(k); if (t != null && t.cls != null && now != null && now.from != Ty.THIS && now.site == 0) fits(now, t.cls, "where two ways meet"); k += t != null && t.wide() ? 2 : 1; }
+		for (int i = 0; i < stack.size(); i++) { var t = type(f.stack().get(i)); if (t.cls != null && t.site == 0) fits(stack.get(i), t.cls, "where two ways meet"); }
+		moved.merge(l, stack.stream().map(t -> t.fresh).toList(), (a, b) -> IntStream.range(0, a.size()).mapToObj(i -> a.get(i) && b.get(i)).toList());
+	}
+	private Ty type(StackMapFrameInfo.VerificationTypeInfo v) {
+		return switch (v) {
+			case StackMapFrameInfo.SimpleVerificationTypeInfo s -> switch (s) { case INTEGER -> Ty.I32; case LONG -> Ty.I64; case FLOAT -> Ty.F32; case DOUBLE -> Ty.F64; case NULL -> Ty.NULL; case UNINITIALIZED_THIS -> c.layout.ref(m.owner()); default -> null; };
+			case StackMapFrameInfo.ObjectVerificationTypeInfo o -> c.layout.ref(World.name(o.classSymbol()));
+			case StackMapFrameInfo.UninitializedVerificationTypeInfo u -> sites.get(u.newTarget());
+		};
+	}
+	private String to(Label l) { meets(l); return "label %" + name(l); }
+
+	private void instruction(Instruction e, String[] floats) {
+		switch (e) {
+			case ConstantInstruction i when i.typeKind() == TypeKind.REFERENCE -> { if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(new Ty(World.STRING, 0).text(s), "null"); else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object"); }
+			case ConstantInstruction i -> push(of(i.typeKind()), Data.literal(i.constantValue()));
+			case LoadInstruction i when i.typeKind() == TypeKind.REFERENCE -> load(i.slot());
+			case StoreInstruction i when i.typeKind() == TypeKind.REFERENCE -> store(i.slot());
+			case LoadInstruction i -> { var t = of(i.typeKind()); push(t, let("load " + t.ll + ", ptr " + slot("l" + i.slot(), t.ll))); }
+			case StoreInstruction i -> { var t = of(i.typeKind()); ln("store " + t.ll + " " + num() + ", ptr " + slot("l" + i.slot(), t.ll)); }
+			case IncrementInstruction i -> { var s = slot("l" + i.slot(), "i32"); ln("store i32 " + let("add i32 " + let("load i32, ptr " + s) + ", " + i.constant()) + ", ptr " + s); }
+			case OperatorInstruction i -> operator(i);
+			case ConvertInstruction i -> convert(i.fromType(), i.toType());
+			case BranchInstruction i -> branch(i, floats);
+			case TableSwitchInstruction i -> table(i.cases(), i.defaultTarget());
+			case LookupSwitchInstruction i -> table(i.cases(), i.defaultTarget());
+			case InvokeInstruction i -> invoke(i.opcode(), World.name(i.owner().asSymbol()), i.name().stringValue(), i.typeSymbol());
+			case InvokeDynamicInstruction i -> dynamic(i);
+			case FieldInstruction i -> field(i);
+			case NewObjectInstruction i -> make(i.className().asInternalName(), here);
+			case TypeCheckInstruction i -> { var to = World.name(i.type().asSymbol()); if (i.opcode() == Opcode.CHECKCAST) cast(to); else test(to); }
+			case ArrayLoadInstruction i -> element(i);
+			case ArrayStoreInstruction _ -> throw new Refusal(Rule.ARRAY, "an element is stored");
+			case NewPrimitiveArrayInstruction i -> throw new Refusal(Rule.ARRAY, i.typeKind().upperBound().displayName() + "[]");
+			case NewReferenceArrayInstruction i -> throw new Refusal(Rule.ARRAY, World.dotted(i.componentType().asInternalName()) + "[]");
+			case NewMultiArrayInstruction i -> throw new Refusal(Rule.ARRAY, i.arrayType().asSymbol().displayName());
+			case MonitorInstruction _ -> throw new Refusal(Rule.IDENTITY, "synchronized");
+			case ThrowInstruction _ -> { var v = pop(); stop(w.kind(v.t()) == Kind.NULL ? "java.lang.NullPointerException" : v.t().text != null ? v.t().text : World.dotted(v.t().cls)); }
+			case ReturnInstruction i -> giveBack(i.typeKind());
+			case StackInstruction i -> shuffle(i.opcode());
+			case NopInstruction _ -> { }
+			default -> throw new Refusal(Rule.UNSUPPORTED, "the instruction " + e.opcode());
+		}
+	}
+
+	private void branch(BranchInstruction i, String[] floats) {
+		var n = i.opcode().name(); if (n.startsWith("GOTO")) { settle(); end("br " + to(i.target())); return; }
+		String yes; boolean not = false;
+		if (n.startsWith("IF_ACMP")) { var b = pop(); var a = pop(); yes = same(a, b); not = n.endsWith("NE"); }
+		else if (n.endsWith("NULL")) { var v = pop(); yes = switch (w.kind(v.t())) { case NULL -> "true"; case VALUE, THROWN -> "false"; default -> let("icmp eq ptr " + v.v() + ", null"); }; not = n.equals("IFNONNULL"); }
+		else yes = condition(n, floats);
+		settle(); var next = "N" + tmp++; ln("br i1 " + yes + ", " + (not ? "label %" + next + ", " + to(i.target()) : to(i.target()) + ", label %" + next)); mark(next);
+	}
+	private void table(List<SwitchCase> cases, Label other) { var v = num(); settle(); end("switch i32 " + v + ", " + to(other) + " [" + cases.stream().map(x -> " i32 " + x.caseValue() + ", " + to(x.target())).collect(Collectors.joining()) + " ]"); }
+
+	private void giveBack(TypeKind k) {
+		if (k == TypeKind.VOID) { end("ret void"); return; }
+		var v = pop(); var t = v.t(); if (k != TypeKind.REFERENCE) { end("ret " + t.ll + " " + v.v()); return; }
+		var to = World.name(desc.returnType()); fits(t, to, "as a result"); if (!object(t)) { end("ret ptr " + v.v()); return; }
+		if (changing(t) && !t.fresh && t.from < params) throw shared(t, "given back to the caller, who has it already");
+		copy("%ret", v.v(), t.size); end("ret void");
+	}
+
+	private void shuffle(Opcode op) {
+		var n = op.name(); var top = n.startsWith("DUP2") || n.equals("POP2") ? 2 : 1; var under = n.endsWith("X2") ? 2 : n.endsWith("X1") || n.equals("SWAP") ? 1 : 0;
+		var a = take(top); var b = take(under); if (n.startsWith("POP")) return;
+		if (under == 0) { for (var v : a) push(v.t().site != 0 ? v.t() : v.t().fresh(false), v.v()); for (var v : a) push(v.t().site != 0 ? v.t() : v.t().fresh(false), v.v()); return; }
+		var all = new ArrayList<>(a); all.addAll(b); if (!n.equals("SWAP")) all.addAll(a);
+		for (var v : all) if (object(v.t())) { if (changing(v.t()) || v.t().site != 0) throw new Refusal(Rule.UNSUPPORTED, "an assignment inside an expression, with an object that can change"); var o = fresh(v.t().size); copy(o, v.v(), v.t().size); push(v.t().from(Ty.TEMP), o); } else push(v.t(), v.v());
+	}
+	private List<Val> take(int slots) { var r = new ArrayList<Val>(); for (int k = 0; k < slots; ) { var v = pop(); k += v.t().wide() ? 2 : 1; r.addFirst(v); } return r; }
+}

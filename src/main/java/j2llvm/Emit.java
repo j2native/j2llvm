@@ -1,0 +1,93 @@
+package j2llvm;
+
+import module java.base;
+
+/**
+ * The state of one method while it is translated. Stack entries, locals and objects all live in allocas; LLVM's first pass turns them
+ * into registers, so no data-flow analysis is needed here. An object on the stack is a pointer to its bytes, wherever they are.
+ */
+abstract class Emit {
+	final Compiler c; final World w; final Method m; final StringBuilder body = new StringBuilder(); final Map<String, String> slots = new TreeMap<>(); final Map<String, Integer> blocks = new TreeMap<>();
+	final List<Ty> stack = new ArrayList<>(); final Map<Integer, Ty> locals = new TreeMap<>(); final Map<Integer, String> lent = new HashMap<>();   // lent: objects that stay in the caller's memory
+	int tmp, line; boolean open = true;
+
+	Emit(Compiler c, Method m) { this.c = c; this.w = c.w; this.m = m; }
+
+	void ln(String s) { body.append("  ").append(s).append('\n'); }
+	void mark(String label) { body.append(label).append(":\n"); open = true; }
+	void end(String s) { ln(s); open = false; }
+	String let(String s) { var r = "%t" + tmp++; ln(r + " = " + s); return r; }
+	String slot(String n, String ll) { var s = "%" + n + "_" + ll; slots.put(s, ll); return s; }
+	String block(String n, int size) { blocks.merge("%" + n, Math.max(size, 8), Math::max); return "%" + n; }
+	String fresh(int size) { return block("o" + tmp++, size); }
+	String at(String p, Object offset) { return let("getelementptr inbounds i8, ptr " + p + ", i64 " + offset); }
+	/** Source and target may be the same place, or one inside the other. */
+	void copy(String to, String from, int size) { c.declare("llvm.memmove.p0.p0.i64", "void", "ptr, ptr, i64, i1"); ln("call void @llvm.memmove.p0.p0.i64(ptr align 8 " + to + ", ptr align 4 " + from + ", i64 " + size + ", i1 false)"); }
+
+	void push(Ty t, String v) { ln("store " + t.ll + " " + v + ", ptr " + slot("s" + stack.size(), t.ll)); stack.add(t); }
+	String top(int depth, Ty t) { return let("load " + t.ll + ", ptr " + slot("s" + depth, t.ll)); }
+	Val pop() { var t = stack.removeLast(); return new Val(t, top(stack.size(), t)); }
+	String num() { return pop().v(); }
+	void replace(int depth, Ty t, String v) { ln("store ptr " + v + ", ptr " + slot("s" + depth, "ptr")); stack.set(depth, t); }
+
+	/** Stops the program, with Java's own words for what went wrong. */
+	void stop(String text) { ln("call void " + c.stop(c.where(m, line) + ": " + text) + " noreturn"); end("unreachable"); }
+	/** Goes on only when ok is true. */
+	void need(String ok, String otherwise) {
+		if (ok.equals("true")) return;
+		var n = tmp++; ln("br i1 " + ok + ", label %K" + n + ", label %F" + n); mark("F" + n); stop(otherwise); mark("K" + n);
+	}
+
+	Refusal shared(Ty t, String how) { return new Refusal(Rule.SHARED, World.dotted(t.cls), how); }
+	boolean object(Ty t) { return w.kind(t) == Kind.VALUE; }
+	boolean changing(Ty t) { return object(t) && w.changing(t.cls); }
+
+	/** Checks that a value may go where a 'to' is expected: null, an Address or a string cannot stand for an object. */
+	void fits(Ty t, String to, String how) {
+		var a = w.kind(t); var b = w.kind(to);
+		if (a == Kind.NULL) { if (b == Kind.VALUE) throw new Refusal(Rule.NULL, how); return; }
+		if (a == Kind.THROWN && b != a) throw new Refusal(Rule.STRING, how);
+		if (a == Kind.POINTER && b != a) throw new Refusal(Rule.POINTER, how);
+		if (a == Kind.TABLE && b != a) throw new Refusal(Rule.ARRAY, "used as an object, " + how);
+		if (a != Kind.VALUE) return;
+		if (t.from == Ty.THIS) throw new Refusal(Rule.THIS, World.dotted(m.owner()));
+		if (w.changing(t.cls) && !w.changing(to)) throw shared(t, "known only as " + World.dotted(to) + ", " + how);
+	}
+
+	/** An object where a 'to' is expected may have fewer bytes than a 'to' can have: then it moves to a place with enough room. */
+	String widened(Val v, String to) {
+		var size = object(v.t()) && !changing(v.t()) ? c.layout.size(to) : 0; if (size <= v.t().size) return v.v();
+		var b = fresh(size); copy(b, v.v(), v.t().size); return b;
+	}
+
+	void load(int k) {
+		var t = locals.get(k);
+		switch (w.kind(t)) { case VALUE -> push(t, lent.getOrDefault(k, "%l" + k)); case THROWN -> push(t, "null"); default -> push(t, let("load ptr, ptr " + slot("l" + k, "ptr"))); }
+	}
+	void store(int k) {
+		var v = pop(); var t = v.t();
+		switch (w.kind(t)) {
+			case VALUE -> {
+				if (t.from == Ty.THIS) throw new Refusal(Rule.THIS, World.dotted(m.owner()));
+				if (changing(t) && (!t.fresh || k < params())) throw shared(t, "stored in a second variable");
+				detach(k, changing(t)); copy(block("l" + k, t.size), v.v(), t.size); locals.put(k, t.from(k));
+			}
+			case THROWN -> locals.put(k, t);
+			default -> { ln("store ptr " + v.v() + ", ptr " + slot("l" + k, "ptr")); locals.put(k, t); }
+		}
+	}
+	abstract int params();
+
+	/** A local is about to change while its old object is still waiting on the stack, as in f(a, a = b): the old one moves away first. */
+	private void detach(int k, boolean changing) {
+		for (int i = 0; i < stack.size(); i++) {
+			var t = stack.get(i); if (!object(t) || t.from != k && !(changing && t.from == Ty.UNKNOWN)) continue;
+			if (changing(t)) throw shared(t, "replaced while it is in use");
+			var b = fresh(t.size); copy(b, top(i, t), t.size); replace(i, t.from(Ty.TEMP), b);
+		}
+	}
+	/** Before a jump: every object on the stack moves to the block of its depth, so that all ways into a label agree. */
+	void settle() {
+		for (int i = 0; i < stack.size(); i++) { var t = stack.get(i); if (!object(t) || t.site != 0 || changing(t)) continue; var b = block("b" + i, t.size); copy(b, top(i, t), t.size); replace(i, t.from(Ty.TEMP), b); }
+	}
+}
