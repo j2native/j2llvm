@@ -5,13 +5,13 @@ import java.lang.classfile.Attributes;
 
 /** One method, from bytecode to LLVM's text, in a single pass: the stack maps javac wrote give the types wherever two ways meet. */
 final class Fn extends Calls {
-	final MethodTypeDesc desc; final boolean isStatic, starts; final List<CodeElement> code; final int params;
+	final MethodTypeDesc desc; final boolean isStatic, starts; final List<CodeElement> code; final CodeAttribute whole; final int params;
 	final Map<Label, StackMapFrameInfo> frames = new HashMap<>(); final Map<Label, Integer> handlers = new HashMap<>(); final Map<Label, String> names = new HashMap<>(); final Map<Label, List<Boolean>> moved = new HashMap<>(); final List<Label> here = new ArrayList<>();
 
 	Fn(Compiler c, Method m) {
 		super(c, m); desc = m.desc(); isStatic = m.is(AccessFlag.STATIC); starts = m.name().equals("<init>") && !w.changing(m.owner());
-		var model = m.model().code().orElseThrow(); code = model.elementList(); params = (isStatic ? 0 : 1) + desc.parameterList().stream().mapToInt(p -> TypeKind.from(p).slotSize()).sum();
-		((CodeAttribute) model).findAttribute(Attributes.stackMapTable()).ifPresent(a -> a.entries().forEach(f -> frames.put(f.target(), f)));
+		var model = m.model().code().orElseThrow(); code = model.elementList(); whole = (CodeAttribute) model; params = (isStatic ? 0 : 1) + desc.parameterList().stream().mapToInt(p -> TypeKind.from(p).slotSize()).sum();
+		whole.findAttribute(Attributes.stackMapTable()).ifPresent(a -> a.entries().forEach(f -> frames.put(f.target(), f)));
 		for (int i = 0; i < code.size(); i++) if (code.get(i) instanceof LabelTarget t) { var at = i; model.exceptionHandlers().stream().filter(h -> h.handler().equals(t.label())).findFirst().ifPresent(_ -> handlers.put(t.label(), at)); }
 	}
 	@Override int params() { return params; }
@@ -20,10 +20,10 @@ final class Fn extends Calls {
 		if (m.is(AccessFlag.SYNCHRONIZED)) throw new Refusal(Rule.IDENTITY, "synchronized");
 		handlers.values().forEach(this::stops);
 		for (var e : code) if (e instanceof LineNumber l) { line = l.line(); break; }
-		var r = c.layout.of(desc.returnType()); var sig = new StringJoiner(", "); if (r != null && object(r)) sig.add("ptr noalias %ret");
+		var r = c.layout.of(desc.returnType(), m.key() + "#r"); var sig = new StringJoiner(", "); if (r != null && object(r)) sig.add("ptr noalias %ret");
 		var stored = code.stream().filter(e -> e instanceof StoreInstruction s && s.typeKind() == TypeKind.REFERENCE).map(e -> ((StoreInstruction) e).slot()).collect(Collectors.toSet());
-		int k = 0; if (!isStatic) { sig.add("ptr %this"); var t = c.layout.ref(m.owner()); lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); k = 1; }
-		for (int i = 0; i < desc.parameterCount(); i++) { var t = c.layout.of(desc.parameterType(i)); sig.add(t.ll + " %p" + i); parameter(k, t, "%p" + i, stored.contains(k)); k += t.wide() ? 2 : 1; }
+		int k = 0; if (!isStatic) { sig.add("ptr %this"); var t = c.layout.ref(m.owner(), c.flows.get(m.key() + "#this")); lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); k = 1; }
+		for (int i = 0; i < desc.parameterCount(); i++) { var t = c.layout.of(desc.parameterType(i), m.key() + "#" + i); sig.add(t.ll + " %p" + i); parameter(k, t, "%p" + i, stored.contains(k)); k += t.wide() ? 2 : 1; }
 		for (var e : code) switch (e) { case LineNumber l -> line = l.line(); case LabelTarget t -> label(t.label()); case Instruction i when open -> { var f = compared; compared = null; instruction(i, f); here.clear(); } default -> { } }
 		var out = new StringBuilder("define internal " + (r == null || object(r) ? "void" : r.ll) + " " + m.symbol() + "(" + sig + ") #0 {\n");
 		slots.forEach((n, t) -> out.append("  ").append(n).append(" = alloca ").append(t).append('\n')); blocks.forEach((n, s) -> out.append("  ").append(n).append(" = alloca [").append(s).append(" x i8], align 8\n"));
@@ -45,25 +45,27 @@ final class Fn extends Calls {
 		}
 	}
 
+	private String place(Label l, String slot) { return m.key() + "#" + whole.labelToBci(l) + slot; }
 	private String name(Label l) { return names.computeIfAbsent(l, _ -> "L" + names.size()); }
 	private void label(Label l) {
 		here.add(l); var f = frames.get(l); if (f == null || handlers.containsKey(l)) return;
 		if (open) { settle(); meets(l); end("br label %" + name(l)); }
 		mark(name(l)); locals.clear(); stack.clear(); int k = 0;
-		for (var v : f.locals()) { var t = type(v); if (t != null) { if (object(t) && t.site == 0) { if (!lent.containsKey(k)) block("l" + k, t.size); t = t.from(k == 0 && starts ? Ty.THIS : k); } locals.put(k, t); } k += t != null && t.wide() ? 2 : 1; }
-		var free = moved.get(l); for (var v : f.stack()) { var t = type(v); var i = stack.size(); if (object(t) && t.site == 0) { if (changing(t)) t = t.from(Ty.UNKNOWN).fresh(free != null && free.get(i)); else block("b" + i, t.size); } stack.add(t); }
+		for (var v : f.locals()) { var t = type(v, l, "l" + k); if (t != null) { if (object(t) && t.site == 0) { if (!lent.containsKey(k)) block("l" + k, t.size); t = t.from(k == 0 && starts ? Ty.THIS : k); } locals.put(k, t); } k += t != null && t.wide() ? 2 : 1; }
+		var free = moved.get(l); for (var v : f.stack()) { var i = stack.size(); var t = type(v, l, "s" + i); if (object(t) && t.site == 0) { if (changing(t)) t = t.from(Ty.UNKNOWN).fresh(free != null && free.get(i)); else block("b" + i, t.size); } stack.add(t); }
 	}
 	/** Checks one way into a label against what the code after the label expects. */
 	private void meets(Label l) {
 		var f = frames.get(l); int k = 0;
-		for (var v : f.locals()) { var t = type(v); var now = locals.get(k); if (t != null && t.cls != null && now != null && now.from != Ty.THIS && now.site == 0) fits(now, t.cls, "where two ways meet"); k += t != null && t.wide() ? 2 : 1; }
-		for (int i = 0; i < stack.size(); i++) { var t = type(f.stack().get(i)); if (t.cls != null && t.site == 0) fits(stack.get(i), t.cls, "where two ways meet"); }
+		for (var v : f.locals()) { var now = locals.get(k); if (now != null && now.cls != null) c.flows.add(place(l, "l" + k), now.can); var t = type(v, l, "l" + k); if (t != null && t.cls != null && now != null && now.from != Ty.THIS && now.site == 0) fits(now, t.cls, "where two ways meet"); k += t != null && t.wide() ? 2 : 1; }
+		for (int i = 0; i < stack.size(); i++) { flows(place(l, "s" + i), stack.get(i)); var t = type(f.stack().get(i), l, "s" + i); if (t.cls != null && t.site == 0) fits(stack.get(i), t.cls, "where two ways meet"); }
 		moved.merge(l, stack.stream().map(t -> t.fresh).toList(), (a, b) -> IntStream.range(0, a.size()).mapToObj(i -> a.get(i) && b.get(i)).toList());
 	}
-	private Ty type(StackMapFrameInfo.VerificationTypeInfo v) {
+	/** The type that the stack map gives, with the classes that came along any way into the label. */
+	private Ty type(StackMapFrameInfo.VerificationTypeInfo v, Label l, String slot) {
 		return switch (v) {
-			case StackMapFrameInfo.SimpleVerificationTypeInfo s -> switch (s) { case INTEGER -> Ty.I32; case LONG -> Ty.I64; case FLOAT -> Ty.F32; case DOUBLE -> Ty.F64; case NULL -> Ty.NULL; case UNINITIALIZED_THIS -> c.layout.ref(m.owner()); default -> null; };
-			case StackMapFrameInfo.ObjectVerificationTypeInfo o -> c.layout.ref(World.name(o.classSymbol()));
+			case StackMapFrameInfo.SimpleVerificationTypeInfo s -> switch (s) { case INTEGER -> Ty.I32; case LONG -> Ty.I64; case FLOAT -> Ty.F32; case DOUBLE -> Ty.F64; case NULL -> Ty.NULL; case UNINITIALIZED_THIS -> c.layout.ref(m.owner(), c.flows.get(m.key() + "#this")); default -> null; };
+			case StackMapFrameInfo.ObjectVerificationTypeInfo o -> c.layout.ref(World.name(o.classSymbol()), c.flows.get(place(l, slot)));
 			case StackMapFrameInfo.UninitializedVerificationTypeInfo u -> sites.get(u.newTarget());
 		};
 	}
@@ -71,7 +73,7 @@ final class Fn extends Calls {
 
 	private void instruction(Instruction e, String[] floats) {
 		switch (e) {
-			case ConstantInstruction i when i.typeKind() == TypeKind.REFERENCE -> { if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(new Ty(World.STRING, 0).text(s), "null"); else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object"); }
+			case ConstantInstruction i when i.typeKind() == TypeKind.REFERENCE -> { if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(new Ty(World.STRING, Set.of(), 0).text(s), "null"); else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object"); }
 			case ConstantInstruction i -> push(of(i.typeKind()), Data.literal(i.constantValue()));
 			case LoadInstruction i when i.typeKind() == TypeKind.REFERENCE -> load(i.slot());
 			case StoreInstruction i when i.typeKind() == TypeKind.REFERENCE -> store(i.slot());
@@ -115,9 +117,9 @@ final class Fn extends Calls {
 	private void giveBack(TypeKind k) {
 		if (k == TypeKind.VOID) { end("ret void"); return; }
 		var v = pop(); var t = v.t(); if (k != TypeKind.REFERENCE) { end("ret " + t.ll + " " + v.v()); return; }
-		var to = World.name(desc.returnType()); fits(t, to, "as a result"); if (!object(t)) { end("ret ptr " + v.v()); return; }
+		var to = World.name(desc.returnType()); fits(t, to, "as a result"); if (!object(t)) { flows(m.key() + "#r", t); end("ret ptr " + v.v()); return; }
 		if (changing(t) && !t.fresh && t.from < params) throw shared(t, "given back to the caller, who has it already");
-		copy("%ret", v.v(), t.size); end("ret void");
+		flows(m.key() + "#r", t); copy("%ret", v.v(), t.size); end("ret void");
 	}
 
 	private void shuffle(Opcode op) {

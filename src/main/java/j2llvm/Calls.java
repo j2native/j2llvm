@@ -25,7 +25,7 @@ abstract class Calls extends Pointers {
 		var self = op == Opcode.INVOKESTATIC ? null : pop();
 		if (name.equals("<init>")) { construct(owner, sig, d, self, args); return; }
 		if (self != null) switch (w.kind(self.t())) { case NULL -> throw new Refusal(Rule.NULL, "calling " + name); case THROWN -> throw new Refusal(Rule.STRING, name + " of " + World.dotted(self.t().cls)); default -> { if (self.t().from == Ty.THIS) throw new Refusal(Rule.THIS, World.dotted(m.owner())); } }
-		if (self == null && name.equals("values") && args.length == 0 && w.isEnum(owner)) { push(c.layout.of(d.returnType()), c.data.table(c.constants(owner), World.name(d.returnType()), World.dotted(owner) + ".values()")); return; }
+		if (self == null && name.equals("values") && args.length == 0 && w.isEnum(owner)) { var all = c.constants(owner); var what = World.dotted(owner) + ".values()"; var v = c.data.table(all, World.name(d.returnType()), what); push(c.layout.ref(World.name(d.returnType()), c.data.elements(all, what)), v); return; }
 		if (owner.equals("java/util/Objects") && (name.equals("equals") || name.equals("hashCode"))) { virtual(World.OBJECT, name, name.equals("equals") ? MethodTypeDesc.of(d.returnType(), ConstantDescs.CD_Object) : MethodTypeDesc.of(d.returnType()), args[0], Arrays.copyOfRange(args, 1, args.length)); return; }
 		var target = w.resolve(owner, sig);
 		if (op == Opcode.INVOKESTATIC || op == Opcode.INVOKESPECIAL || target != null && (target.is(AccessFlag.PRIVATE) || target.is(AccessFlag.FINAL))) direct(target, d, null, self, args); else virtual(owner, name, d, self, args);
@@ -42,18 +42,19 @@ abstract class Calls extends Pointers {
 		if (t == null) throw new Refusal(Rule.UNSUPPORTED, "a call to a method without a body");
 		if (builtin(t, d, self, args)) return;
 		if (self != null && changing(self.t()) && !w.changing(t.owner())) throw shared(self.t(), "known only as " + World.dotted(t.owner()) + " in " + t.name());
-		var list = new StringJoiner(", ", "(", ")"); var r = c.layout.of(d.returnType()); var held = r != null && object(r); var out = !held ? null : into != null ? into : fresh(r.size);
+		var here = t.key() + "#"; if (self != null) flows(here + "this", self.t()); for (int k = 0; k < args.length; k++) flows(here + k, args[k].t());
+		var list = new StringJoiner(", ", "(", ")"); var r = c.layout.of(d.returnType(), here + "r"); var held = r != null && object(r); var out = !held ? null : into != null ? into : fresh(r.size);
 		if (held) list.add("ptr noalias " + out);
-		if (self != null) list.add("ptr " + (t.name().equals("<init>") ? self.v() : widened(self, t.owner())));
-		for (int k = 0; k < args.length; k++) { var p = d.parameterType(k); list.add(p.isPrimitive() ? args[k].t().ll + " " + args[k].v() : "ptr " + widened(args[k], World.name(p))); }
+		if (self != null) list.add("ptr " + (t.name().equals("<init>") ? self.v() : widened(self, c.layout.room(c.flows.get(here + "this")))));
+		for (int k = 0; k < args.length; k++) { var p = d.parameterType(k); list.add(p.isPrimitive() ? args[k].t().ll + " " + args[k].v() : "ptr " + (object(args[k].t()) ? widened(args[k], c.layout.of(p, here + k).size) : args[k].v())); }
 		var f = t.is(AccessFlag.NATIVE) ? c.imported(t) : t.symbol(); if (!t.is(AccessFlag.NATIVE)) c.need(t, this);
 		if (held) { ln("call void " + f + list); push(r.fresh(changing(r)), out); } else if (r == null) ln("call void " + f + list); else { push(r, let("call " + r.ll + " " + f + list)); if (t.is(AccessFlag.NATIVE) && r == Ty.I32) convert(TypeKind.INT, TypeKind.from(d.returnType()).equals(TypeKind.BOOLEAN) ? TypeKind.BYTE : TypeKind.from(d.returnType())); }
 	}
 
 	@Override void virtual(String owner, String name, MethodTypeDesc d, Val self, Val... args) {
-		var sig = name + d.descriptorString(); var known = w.supers(self.t().cls).contains(owner) ? self.t().cls : owner; c.virtuals.add(new Virtual(known, sig)); var targets = new LinkedHashMap<String, Method>();
-		for (var k : w.concrete(known)) { var t = w.resolve(k, sig); if (t == null) throw new Refusal(Rule.UNSUPPORTED, World.dotted(k) + " has no body for " + name); targets.put(k, t); }
-		var r = c.layout.of(d.returnType()); var bad = targets.values().stream().map(c::banned).filter(java.util.Objects::nonNull).toList();
+		var sig = name + d.descriptorString(); var targets = new LinkedHashMap<String, Method>();
+		for (var k : self.t().can) { var t = w.resolve(k, sig); if (t == null) throw new Refusal(Rule.UNSUPPORTED, World.dotted(k) + " has no body for " + name); targets.put(k, t); }
+		var can = new TreeSet<String>(); targets.values().forEach(t -> { if (c.banned(t) == null) can.addAll(c.flows.get(t.key() + "#r")); }); var r = d.returnType().isPrimitive() ? c.layout.of(d.returnType(), "") : c.layout.ref(World.name(d.returnType()), can); var bad = targets.values().stream().map(c::banned).filter(java.util.Objects::nonNull).toList();
 		if (targets.isEmpty()) { var t = w.resolve(owner, sig); if (t != null && c.banned(t) != null && !w.isInterface(owner) && !owner.equals(World.OBJECT)) throw c.banned(t); ln("call void @llvm.trap()"); c.declare("llvm.trap", "void", ""); if (r != null) push(r, r.ll.equals("ptr") ? "null" : r.real() ? "0.0" : "0"); return; }
 		if (bad.size() == targets.size()) throw bad.getFirst();
 		if (targets.values().stream().map(Method::key).distinct().count() == 1) { direct(targets.firstEntry().getValue(), d, null, self, args); return; }
@@ -62,7 +63,7 @@ abstract class Calls extends Pointers {
 		ln("switch i32 " + id + ", label %V" + n + "_none [" + arms + " ]"); mark("V" + n + "_none"); ln("unreachable");
 		targets.forEach((k, t) -> {
 			mark("V" + n + "_" + w.id(k)); while (stack.size() > depth) stack.removeLast();
-			if (c.banned(t) != null) stop("java.lang.UnsupportedOperationException: " + name + " of a " + World.dotted(k)); else { direct(t, d, out, new Val(self.t().as(k), self.v()), args); ln("br label %V" + n + "_end"); }
+			if (c.banned(t) != null) stop("java.lang.UnsupportedOperationException: " + name + " of a " + World.dotted(k)); else { direct(t, d, out, new Val(self.t().as(k, Set.of(k)), self.v()), args); ln("br label %V" + n + "_end"); }
 		});
 		mark("V" + n + "_end"); while (stack.size() > depth) stack.removeLast(); if (r != null) stack.add(r.fresh(changing(r)));
 	}
@@ -70,12 +71,12 @@ abstract class Calls extends Pointers {
 	/** Methods of the JDK that need no body of their own here. */
 	private boolean builtin(Method t, MethodTypeDesc d, Val self, Val[] args) {
 		var key = t.key().replace("java/lang/StrictMath.", "java/lang/Math."); var f = DIRECT.get(key);
-		if (f != null && f.equals("bitcast")) { var r = c.layout.of(d.returnType()); push(r, let("bitcast " + args[0].t().ll + " " + args[0].v() + " to " + r.ll)); return true; }
+		if (f != null && f.equals("bitcast")) { var r = c.layout.of(d.returnType(), ""); push(r, let("bitcast " + args[0].t().ll + " " + args[0].v() + " to " + r.ll)); return true; }
 		if (f != null) {
 			var ll = args[0].t().ll; var flag = f.startsWith("abs") || f.startsWith("ct") && !f.startsWith("ctpop"); c.declare("llvm." + f, ll, ll + (args.length == 2 ? ", " + ll : flag ? ", i1" : ""));
-			var v = let("call " + ll + " @llvm." + f + "(" + ll + " " + args[0].v() + (args.length == 2 ? ", " + ll + " " + args[1].v() : flag ? ", i1 false" : "") + ")"); var r = c.layout.of(d.returnType()); push(r, r.ll.equals(ll) ? v : let("trunc i64 " + v + " to i32")); return true;
+			var v = let("call " + ll + " @llvm." + f + "(" + ll + " " + args[0].v() + (args.length == 2 ? ", " + ll + " " + args[1].v() : flag ? ", i1 false" : "") + ")"); var r = c.layout.of(d.returnType(), ""); push(r, r.ll.equals(ll) ? v : let("trunc i64 " + v + " to i32")); return true;
 		}
-		if (World.BOXES.contains(t.owner()) && t.name().equals("valueOf") && args.length == 1 && args[0].t().cls == null) { w.make(t.owner()); var size = c.layout.size(t.owner()); var b = fresh(size); ln("store i32 " + w.id(t.owner()) + ", ptr " + b); ln("store " + args[0].t().ll + " " + args[0].v() + ", ptr " + at(b, c.layout.place(t.owner(), "value").at())); push(new Ty(t.owner(), size), b); return true; }
+		if (World.BOXES.contains(t.owner()) && t.name().equals("valueOf") && args.length == 1 && args[0].t().cls == null) { w.make(t.owner()); var box = c.layout.ref(t.owner(), Set.of(t.owner())); var b = fresh(box.size); ln("store i32 " + w.id(t.owner()) + ", ptr " + b); ln("store " + args[0].t().ll + " " + args[0].v() + ", ptr " + at(b, c.layout.place(t.owner(), "value").at())); push(box, b); return true; }
 		switch (t.key()) {
 			case "java/lang/Enum.ordinal()I" -> push(Ty.I32, ordinal(self.v()));
 			case "java/lang/Enum.compareTo(Ljava/lang/Enum;)I" -> push(Ty.I32, let("sub i32 " + ordinal(self.v()) + ", " + ordinal(args[0].v())));

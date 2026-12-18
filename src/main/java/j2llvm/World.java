@@ -51,8 +51,9 @@ final class World {
 		all.add(OBJECT); supers.put(c, all); return all;
 	}
 
-	/** Every class an object here can really be, when it is known as a c. */
-	List<String> concrete(String c) { return made.stream().filter(k -> supers(k).contains(c)).toList(); }
+	/** A class as the programmer knows it. */
+	String title(String c) { return c.contains("$L") ? "the lambda at " + source(c) + ":" + line(c) : dotted(c); }
+	private int line(String c) { return get(c).methods().getFirst().code().orElseThrow().elementStream().filter(LineNumber.class::isInstance).map(e -> ((LineNumber) e).line()).findFirst().orElse(0); }
 
 	/** The method that runs for an object of class c: the class and its parents first, then the most specific default method. */
 	Method resolve(String c, String sig) {

@@ -4,15 +4,16 @@ import module java.base;
 
 /** One run of the compiler: class files in, a library or a program out. */
 public final class Build {
-	public Target target = Target.WINDOWS_X64; public String cpu, entry, passes = "default<O2>"; public boolean messages = true, keep; public List<Path> libraries = new ArrayList<>(); public PrintStream log = System.err;
+	public Target target = Target.WINDOWS_X64; public String cpu, entry, passes = "default<O2>"; public boolean messages = true, keep; public List<Path> libraries = new ArrayList<>(); public PrintStream log = System.err; public String took;
 
 	/** Compiles every class below the given folders (or jars) into 'out'. With an entry the result is a program, without one a library. */
 	public void run(List<Path> classes, Path out) throws IOException {
-		var ir = new Compiler(read(classes), target, messages).compile() + start(); var tools = Toolchain.get(log);
+		var t0 = System.nanoTime(); var ir = new Compiler(read(classes), target, messages).compile() + start(); var tools = Toolchain.get(log); var t1 = System.nanoTime();
 		if (keep) Files.writeString(beside(out, ".ll"), ir);
 		var processor = cpu == null ? target.cpu : cpu; var object = beside(out, ".o"); Files.write(object, Llvm.compile(tools.llvm(), ir, target, processor, passes, false));
-		if (keep) Files.write(beside(out, ".s"), Llvm.compile(tools.llvm(), ir, target, processor, passes, true));
+		var t2 = System.nanoTime(); if (keep) Files.write(beside(out, ".s"), Llvm.compile(tools.llvm(), ir, target, processor, passes, true));
 		try { link(tools, object, out); } finally { if (!keep) Files.deleteIfExists(object); }
+		took = "%d ms: %d to LLVM's text, %d in LLVM, %d linking".formatted((System.nanoTime() - t0) / 1_000_000, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (System.nanoTime() - t2) / 1_000_000);
 	}
 	private static Path beside(Path out, String end) { return out.resolveSibling(out.getFileName() + end); }
 	private String start() { return entry == null && target.windows() ? "define i32 @DllMain(ptr %module, i32 %why, ptr %reserved) {\n  ret i32 1\n}\n" : ""; }

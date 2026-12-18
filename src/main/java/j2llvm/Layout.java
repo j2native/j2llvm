@@ -4,50 +4,38 @@ import module java.base;
 
 /** An object is its class number (4 bytes) and its fields, the parent's first. An object held by another lies inside it, whole. */
 final class Layout {
-	final World w; final Map<String, Map<String, Place>> places = new HashMap<>(); final Map<String, Integer> sizes = new HashMap<>(); final Set<String> open = new LinkedHashSet<>(); int made;
+	final World w; final Flows flows; private final Map<String, SequencedMap<String, Place>> places = new HashMap<>(); private final Set<String> open = new LinkedHashSet<>(); private int version;
 
-	Layout(World w) { this.w = w; }
+	Layout(World w, Flows flows) { this.w = w; this.flows = flows; }
 
 	/** The fields of a class by "declaring class.name". An enum object holds only its place in the list of constants; its other fields are fixed tables. */
-	Map<String, Place> of(String c) {
-		if (made != w.made.size()) { places.clear(); sizes.clear(); made = w.made.size(); }
+	SequencedMap<String, Place> of(String c) {
+		if (version != flows.version) { places.clear(); version = flows.version; }
 		var known = places.get(c); if (known != null) return known;
-		var r = new LinkedHashMap<String, Place>(); open.add(c);
+		var r = new LinkedHashMap<String, Place>(); if (!open.add(c)) throw new Refusal(Rule.ITSELF, w.title(c), w.title(c));
 		try {
 			if (w.isEnum(c)) r.put(World.ENUM + ".ordinal", new Place(4, 4, Ty.I32));
 			else for (var k : parents(c)) for (var f : w.fields(k).toList()) {
-				var t = type(f.fieldTypeSymbol(), c, f.fieldName().stringValue()); int size = w.kind(t) == Kind.VALUE ? t.size : t.ll.equals("ptr") || t.wide() ? 8 : 4;
-				var at = end(r); at = (at + Math.min(size, 8) - 1) / Math.min(size, 8) * Math.min(size, 8); r.put(k + "." + f.fieldName().stringValue(), new Place(at, size, t));
+				var name = k + "." + f.fieldName().stringValue(); var t = of(f.fieldTypeSymbol(), name); int size = width(t), step = Math.min(size, 8);
+				r.put(name, new Place((end(r) + step - 1) / step * step, size, t));
 			}
 		} finally { open.remove(c); }
 		places.put(c, r); return r;
 	}
-	private static int end(Map<String, Place> r) { return r.isEmpty() ? 4 : ((SequencedMap<String, Place>) r).lastEntry().getValue().at() + ((SequencedMap<String, Place>) r).lastEntry().getValue().size(); }
+	private static int end(SequencedMap<String, Place> r) { return r.isEmpty() ? 4 : r.lastEntry().getValue().at() + r.lastEntry().getValue().size(); }
 	private List<String> parents(String c) { var r = new ArrayList<String>(); for (var k = c; k != null; k = w.superOf(k)) r.addFirst(k); return r; }
+	int width(Ty t) { return w.kind(t) == Kind.VALUE ? t.size : t.ll.equals("ptr") || t.wide() ? 8 : 4; }
 
-	private Ty type(ClassDesc d, String holder, String field) {
-		var c = World.name(d);
-		if (w.kind(c) == Kind.VALUE) for (var k : w.concrete(c)) if (open.contains(k)) throw c.startsWith("java/") ? new Refusal(Rule.OPEN_TYPE, World.dotted(holder) + "." + field, World.dotted(c), World.dotted(k)) : new Refusal(Rule.ITSELF, World.dotted(k), World.dotted(k));
-		return of(d);
-	}
-
-	/** The type of a field, parameter or result. */
-	Ty of(ClassDesc d) {
+	/** The type of a field, parameter or result, with the classes that reach this place. */
+	Ty of(ClassDesc d, String place) {
 		if (d.isPrimitive()) return switch (TypeKind.from(d)) { case LONG -> Ty.I64; case FLOAT -> Ty.F32; case DOUBLE -> Ty.F64; case VOID -> null; default -> Ty.I32; };
-		return ref(World.name(d));
+		return ref(World.name(d), flows.get(place));
 	}
-	Ty ref(String c) { return new Ty(c, w.kind(c) == Kind.VALUE ? size(c) : 0); }
+	Ty ref(String c, Set<String> can) { return new Ty(c, can, w.kind(c) == Kind.VALUE ? room(can) : 0); }
+	/** The bytes that hold any object of these classes. */
+	int room(Set<String> can) { var r = 8; for (var k : can) r = Math.max(r, (end(of(k)) + 7) / 8 * 8); return r; }
 
-	/** Room for any object that can be known as a c. */
-	int size(String c) {
-		if (made != w.made.size()) { places.clear(); sizes.clear(); made = w.made.size(); }
-		var known = sizes.get(c); if (known != null) return known;
-		var r = w.concrete(c).stream().mapToInt(k -> (end(of(k)) + 7) / 8 * 8).max().orElse(8);
-		sizes.put(c, r); return r;
-	}
-
-	Place place(String c, String field) {
-		for (var k = c; k != null; k = w.superOf(k)) { var p = of(c).get(k + "." + field); if (p != null) return p; }
-		return null;
-	}
+	Place place(String c, String field) { for (var k = c; k != null; k = w.superOf(k)) { var p = of(c).get(k + "." + field); if (p != null) return p; } return null; }
+	/** The class that declares a field, seen from class c. */
+	String holder(String c, String field) { for (var k = c; k != null; k = w.superOf(k)) if (w.fields(k).anyMatch(f -> f.fieldName().equalsString(field))) return k; return c; }
 }

@@ -14,7 +14,7 @@ abstract class Switches extends Values {
 			case "java/lang/runtime/ObjectMethods.equals" -> equal(World.name((ClassDesc) args.getFirst()));
 			case "java/lang/runtime/ObjectMethods.hashCode" -> hash(World.name((ClassDesc) args.getFirst()));
 			case "java/lang/runtime/ObjectMethods.toString" -> throw new Refusal(Rule.STRING, "toString of a record");
-			case "java/lang/invoke/StringConcatFactory.makeConcatWithConstants" -> { for (var p : d.typeSymbol().parameterList()) pop(); push(new Ty(World.STRING, 0).text(((String) args.getFirst()).replace('\1', '?')), "null"); }
+			case "java/lang/invoke/StringConcatFactory.makeConcatWithConstants" -> { for (var p : d.typeSymbol().parameterList()) pop(); push(new Ty(World.STRING, Set.of(), 0).text(((String) args.getFirst()).replace('\1', '?')), "null"); }
 			default -> throw new Refusal(Rule.UNSUPPORTED, "the bootstrap method " + boot.owner().displayName() + "." + boot.methodName());
 		}
 	}
@@ -29,7 +29,7 @@ abstract class Switches extends Values {
 		return switch (label) {
 			case ClassDesc t when !t.isPrimitive() -> is(o, World.name(t));
 			case String name -> constant(o, w.enumOf(o.t().cls), name);                          // enumSwitch: the name of a constant
-			case Integer v -> { var t = w.concrete(o.t().cls).stream().filter(x -> x.equals("java/lang/Integer") || x.equals("java/lang/Character")).toList(); if (t.size() > 1) throw new Refusal(Rule.UNSUPPORTED, "a switch on an object that may be an Integer or a Character"); yield t.isEmpty() ? "false" : let("select i1 " + is(o, t.getFirst()) + ", i1 " + let("icmp eq i32 " + ordinal(o.v()) + ", " + v) + ", i1 false"); }
+			case Integer v -> { var t = o.t().can.stream().filter(x -> x.equals("java/lang/Integer") || x.equals("java/lang/Character")).toList(); if (t.size() > 1) throw new Refusal(Rule.UNSUPPORTED, "a switch on an object that may be an Integer or a Character"); yield t.isEmpty() ? "false" : let("select i1 " + is(o, t.getFirst()) + ", i1 " + let("icmp eq i32 " + ordinal(o.v()) + ", " + v) + ", i1 false"); }
 			case DynamicConstantDesc<?> e when e.bootstrapArgsList().size() == 3 && e.bootstrapArgsList().get(2) instanceof String name -> constant(o, ((String) ((DynamicConstantDesc<?>) e.bootstrapArgsList().get(1)).bootstrapArgsList().getLast()).replace('.', '/'), name);
 			default -> throw new Refusal(Rule.UNSUPPORTED, "this kind of case label: " + label);
 		};

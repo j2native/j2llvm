@@ -11,11 +11,11 @@ abstract class Values extends Arith {
 	String classOf(String object) { return let("load i32, ptr " + object); }
 
 	void make(String k, List<Label> here) {
-		if (w.kind(k) == Kind.THROWN) { push(new Ty(k, 0).site(++tmp), "null"); return; }
+		if (w.kind(k) == Kind.THROWN) { push(new Ty(k, Set.of(), 0).site(++tmp), "null"); return; }
 		if (!w.user.contains(k) && !k.contains("$$L")) throw new Refusal(Rule.LIBRARY, World.dotted(k));
-		w.make(k); var size = c.layout.size(k); var b = fresh(size);
+		w.make(k); var t = c.layout.ref(k, Set.of(k)).site(++tmp); var size = t.size; var b = fresh(size);
 		if (w.changing(k)) { c.declare("llvm.memset.p0.i64", "void", "ptr, i8, i64, i1"); ln("call void @llvm.memset.p0.i64(ptr align 8 " + b + ", i8 0, i64 " + size + ", i1 false)"); }
-		ln("store i32 " + w.id(k) + ", ptr " + b); var t = new Ty(k, size).site(++tmp); here.forEach(l -> sites.put(l, t)); push(t, b);
+		ln("store i32 " + w.id(k) + ", ptr " + b); here.forEach(l -> sites.put(l, t)); push(t, b);
 	}
 	/** After the constructor: the other copies of the reference now hold a finished object. Only one that has no twin may be moved. */
 	void made(int site, String text) {
@@ -31,9 +31,9 @@ abstract class Values extends Arith {
 			case GETFIELD -> { var o = pop(); if (w.isEnum(owner) && !owner.equals(World.ENUM)) column(o, owner, name, type); else get(o, owner, c.layout.place(owner, name), World.dotted(owner) + "." + name); }
 			default -> {
 				if (w.isEnum(owner)) throw new Refusal(Rule.STATIC, World.dotted(owner) + "." + name);
-				var v = pop(); var o = pop(); var p = c.layout.place(owner, name); var place = at(o.v(), p.at()); fits(v.t(), p.type().cls, "field " + name);
+				var v = pop(); var o = pop(); flows(c.layout.holder(owner, name) + "." + name, v.t()); var p = c.layout.place(owner, name); var place = at(o.v(), p.at()); fits(v.t(), p.type().cls, "field " + name);
 				switch (w.kind(p.type())) {
-					case VALUE -> { if (changing(v.t()) && !(v.t().fresh && isFinal(owner, name))) throw shared(v.t(), "kept in field " + name); copy(place, v.v(), Math.min(v.t().size, p.size())); }
+					case VALUE -> { if (changing(v.t()) && !(v.t().fresh && isFinal(owner, name))) throw shared(v.t(), "kept in field " + name); copy(place, v.v(), v.t().size); }
 					case THROWN -> throw new Refusal(Rule.STRING, "field " + name);
 					default -> ln("store " + p.type().ll + " " + v.v() + ", ptr " + place);
 				}
@@ -51,9 +51,8 @@ abstract class Values extends Arith {
 	}
 	/** A field of an enum constant: a row of a fixed table. */
 	private void column(Val o, String owner, String name, ClassDesc type) {
-		var e = w.enumOf(owner); var declared = owner; while (w.fields(declared).noneMatch(f -> f.fieldName().equalsString(name))) declared = w.superOf(declared);
-		var t = c.layout.of(type); var size = object(t) ? t.size : t.ll.equals("ptr") || t.wide() ? 8 : 4;
-		var table = c.data.column(declared + "." + name, new Place(0, size, t), c.constants(e));
+		var key = c.layout.holder(owner, name) + "." + name; var all = c.constants(w.enumOf(owner)); if (w.kind(World.name(type)) == Kind.VALUE || w.kind(World.name(type)) == Kind.TABLE) c.data.column(key, all);
+		var t = c.layout.of(type, key); var size = c.layout.width(t); var table = c.data.column(key, new Place(0, size, t), all);
 		var row = at(table, let("mul i64 " + let("zext i32 " + ordinal(o.v()) + " to i64") + ", " + size)); push(t, object(t) ? row : let("load " + t.ll + ", ptr " + row));
 	}
 	String ordinal(String o) { return let("load i32, ptr " + at(o, 4)); }
@@ -64,20 +63,20 @@ abstract class Values extends Arith {
 		var f = w.get(owner) == null ? null : w.supers(owner).stream().map(w::get).filter(java.util.Objects::nonNull).flatMap(k -> k.fields().stream()).filter(x -> x.fieldName().equalsString(name)).findFirst().orElse(null);
 		if (f == null || !w.user.contains(owner) && !World.BOXES.contains(owner)) throw new Refusal(Rule.LIBRARY, what);
 		if (!f.flags().has(AccessFlag.FINAL)) throw new Refusal(Rule.STATIC, what);
-		var t = c.layout.of(type); if (w.kind(t) == Kind.POINTER) throw new Refusal(Rule.START, what, "an Address is known only when the program runs");
+		var t = c.layout.of(type, what); if (w.kind(t) == Kind.POINTER) throw new Refusal(Rule.START, what, "an Address is known only when the program runs");
 		if (w.isEnum(owner) && type.equals(World.desc(owner))) c.constants(owner);
 		var v = c.data.statics.get(w.supers(owner).stream().filter(k -> w.get(k).fields().contains(f)).findFirst().orElse(owner), name);
 		switch (w.kind(t)) {
 			case NUMBER -> push(t, Data.literal(v));
 			case THROWN -> push(t.text((String) v), "null");
-			case TABLE -> push(t, c.data.table(v, t.cls, what));
-			default -> { var d = c.data.object(v, what); push(c.layout.of(type), d); }
+			case TABLE -> { var d = c.data.table(v, t.cls, what); push(c.layout.ref(t.cls, c.data.elements(v, what)), d); }
+			default -> { var d = c.data.object(v, what); push(c.layout.ref(t.cls, c.data.classes(v, what)), d); }
 		}
 	}
 
 	/** Whether an object known as a 'known' is a 'wanted': "true", "false", or a test of its class number. */
 	String is(Val o, String wanted) {
-		var can = w.concrete(o.t().cls); var yes = can.stream().filter(k -> w.supers(k).contains(wanted)).toList();
+		var can = o.t().can; var yes = can.stream().filter(k -> w.supers(k).contains(wanted)).toList();
 		if (yes.size() == can.size()) return "true";
 		var id = classOf(o.v()); var r = "false"; for (var k : yes) { var hit = let("icmp eq i32 " + id + ", " + w.id(k)); r = r.equals("false") ? hit : let("or i1 " + r + ", " + hit); }
 		return r;
@@ -86,7 +85,7 @@ abstract class Values extends Arith {
 		var t = stack.getLast(); var k = w.kind(t); var b = w.kind(to);
 		if (k != Kind.VALUE || b != Kind.VALUE) { if (k != Kind.NULL && k != b) fits(t, to, "cast to " + World.dotted(to)); return; }
 		if (w.supers(t.cls).contains(to)) return;
-		var v = pop(); need(is(v, to), "java.lang.ClassCastException: not a " + World.dotted(to)); push(t.as(to), v.v());
+		var v = pop(); need(is(v, to), "java.lang.ClassCastException: not a " + World.dotted(to)); push(t.as(to, t.can.stream().filter(x -> w.supers(x).contains(to)).collect(Collectors.toCollection(TreeSet::new))), v.v());
 	}
 	void test(String to) {
 		var v = pop(); if (w.kind(v.t()) == Kind.NULL) { push(Ty.I32, "0"); return; }
@@ -98,15 +97,17 @@ abstract class Values extends Arith {
 		var x = w.kind(a.t()); var y = w.kind(b.t());
 		if (x == Kind.NULL && y == Kind.VALUE || y == Kind.NULL && x == Kind.VALUE) return "false";
 		if (x != Kind.VALUE || y != Kind.VALUE) { if (x == Kind.TABLE && y == x) throw new Refusal(Rule.IDENTITY, "== between arrays"); return let("icmp eq ptr " + a.v() + ", " + b.v()); }
-		if (!w.isEnum(a.t().cls) && !w.isEnum(b.t().cls)) throw new Refusal(Rule.IDENTITY, "== between two objects of " + World.dotted(a.t().cls));
+		if (!constants(a.t()) && !constants(b.t())) throw new Refusal(Rule.IDENTITY, "== between two objects of " + World.dotted(a.t().cls));
 		var kind = let("icmp eq i32 " + classOf(a.v()) + ", " + classOf(b.v())); return let("select i1 " + kind + ", i1 " + let("icmp eq i32 " + ordinal(a.v()) + ", " + ordinal(b.v())) + ", i1 false");
 	}
+
+	private boolean constants(Ty t) { return t.can.stream().allMatch(w::isEnum); }
 
 	void element(ArrayLoadInstruction l) {
 		var i = num(); var a = pop(); if (w.kind(a.t()) != Kind.TABLE) throw new Refusal(Rule.NULL, "as an array");
 		need(let("icmp ult i32 " + i + ", " + let("load i32, ptr " + a.v())), "java.lang.ArrayIndexOutOfBoundsException");
 		var store = Data.stored(a.t().cls); var n = let("zext i32 " + i + " to i64");
-		if (store == null) { var t = c.layout.ref(World.name(ClassDesc.ofDescriptor(a.t().cls.substring(1)))); push(t, at(a.v(), let("add i64 8, " + let("mul i64 " + n + ", " + t.size)))); return; }
+		if (store == null) { var room = c.layout.room(c.flows.get(Data.ELEMENTS)); push(c.layout.ref(World.name(ClassDesc.ofDescriptor(a.t().cls.substring(1))), a.t().can), at(a.v(), let("add i64 8, " + let("mul i64 " + n + ", " + room)))); return; }
 		var v = let("load " + store + ", ptr " + let("getelementptr inbounds " + store + ", ptr " + at(a.v(), 8) + ", i64 " + n)); var t = of(l.typeKind());
 		push(t, store.equals(t.ll) ? v : let((l.typeKind() == TypeKind.CHAR ? "zext " : "sext ") + store + " " + v + " to i32"));
 	}

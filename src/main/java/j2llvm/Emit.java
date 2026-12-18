@@ -12,6 +12,8 @@ abstract class Emit {
 	int tmp, line; boolean open = true;
 
 	Emit(Compiler c, Method m) { this.c = c; this.w = c.w; this.m = m; }
+	/** The classes that reach a place grow by those of this value. */
+	void flows(String place, Ty t) { if (t.cls != null) c.flows.add(place, t.can); }
 
 	void ln(String s) { body.append("  ").append(s).append('\n'); }
 	void mark(String label) { body.append(label).append(":\n"); open = true; }
@@ -38,7 +40,7 @@ abstract class Emit {
 		var n = tmp++; ln("br i1 " + ok + ", label %K" + n + ", label %F" + n); mark("F" + n); stop(otherwise); mark("K" + n);
 	}
 
-	Refusal shared(Ty t, String how) { return new Refusal(Rule.SHARED, World.dotted(t.cls), how); }
+	Refusal shared(Ty t, String how) { return new Refusal(Rule.SHARED, w.title(t.cls), how); }
 	boolean object(Ty t) { return w.kind(t) == Kind.VALUE; }
 	boolean changing(Ty t) { return object(t) && w.changing(t.cls); }
 
@@ -54,9 +56,9 @@ abstract class Emit {
 		if (w.changing(t.cls) && !w.changing(to)) throw shared(t, "known only as " + World.dotted(to) + ", " + how);
 	}
 
-	/** An object where a 'to' is expected may have fewer bytes than a 'to' can have: then it moves to a place with enough room. */
-	String widened(Val v, String to) {
-		var size = object(v.t()) && !changing(v.t()) ? c.layout.size(to) : 0; if (size <= v.t().size) return v.v();
+	/** The other side may copy more bytes than this object has: then it moves to a place with enough room. */
+	String widened(Val v, int size) {
+		if (size <= v.t().size || changing(v.t())) return v.v();
 		var b = fresh(size); copy(b, v.v(), v.t().size); return b;
 	}
 
