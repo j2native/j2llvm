@@ -8,4 +8,5 @@ public final class TClass<T> {
 	public String getName() { return name; }
 	public String getSimpleName() { return simple; }
 	public String getTypeName() { return name; }
+	public boolean desiredAssertionStatus() { return false; }
 }

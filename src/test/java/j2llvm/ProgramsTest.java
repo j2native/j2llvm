@@ -10,9 +10,13 @@ import org.junit.jupiter.params.provider.*;
 class ProgramsTest {
 	static Stream<String> programs() throws IOException { return Files.list(Path.of("src/test/programs")).map(p -> p.getFileName().toString().replace(".java", "")).sorted(); }
 
-	@ParameterizedTest @MethodSource("programs") void same(String name) throws Throwable {
+	@ParameterizedTest @MethodSource("programs") void same(String name) throws Throwable { run("programs", name, false, name.equals("Fused") ? new String[] { "x86-64-v3" } : new String[] { null, "x86-64-v3", "smallest" }); }
+	/** The same programs, with their objects on the heap. */
+	@ParameterizedTest @MethodSource("programs") void sameOnTheHeap(String name) throws Throwable { run("programs", name, true, name.equals("Fused") ? "x86-64-v3" : null); }
+
+	static void run(String folder, String name, boolean heap, String... cpus) throws Throwable {
 		var bad = new ArrayList<String>(); var r = new Random(name.hashCode());
-		for (var cpu : name.equals("Fused") ? new String[] { "x86-64-v3" } : new String[] { null, "x86-64-v3", "smallest" }) try (var t = new Twice(name, Map.of(name + ".java", Files.readString(Path.of("src/test/programs", name + ".java"))), cpu)) {
+		for (var cpu : cpus == null ? new String[] { null } : cpus) try (var t = new Twice(name, Map.of(name + ".java", Files.readString(Path.of("src/test", folder, name + ".java"))), cpu, heap)) {
 			for (var f : t.java.entrySet()) for (var pair : pairs(f.getValue().getParameterTypes())) { var d = t.differs(f.getKey(), pair); if (d != null) { bad.add(d); break; } }
 			for (var f : t.java.entrySet()) for (int k = 0; k < 400; k++) { var d = t.differs(f.getKey(), Arrays.stream(f.getValue().getParameterTypes()).map(p -> p.isPrimitive() ? Numbers.value(p, r) : bytes(r)).toArray()); if (d != null) { bad.add(d); break; } }
 		}

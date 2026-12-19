@@ -9,13 +9,17 @@ final class Lambdas {
 	static String nameOf(String owner, InvokeDynamicInstruction d) { return owner + "$$L" + d.invokedynamic().index(); }
 
 	static byte[] build(String owner, InvokeDynamicInstruction d, String host, String source, int line) {
-		if (!d.bootstrapMethod().methodName().equals("metafactory")) throw new Refusal(Rule.UNSUPPORTED, "a lambda that is also Serializable or has several types");
+		var more = new ArrayList<ClassDesc>(); var shapes = new LinkedHashSet<>(List.of((MethodTypeDesc) d.bootstrapArgs().get(0))); if (!d.bootstrapMethod().methodName().equals("metafactory")) {
+			var args = d.bootstrapArgs(); int flags = (Integer) args.get(3), at = 4;          // LambdaMetafactory.altMetafactory: a count and a list for each flag
+			if ((flags & LambdaMetafactory.FLAG_SERIALIZABLE) != 0) more.add(ClassDesc.of("java.io.Serializable"));
+			if ((flags & LambdaMetafactory.FLAG_MARKERS) != 0) for (int n = (Integer) args.get(at++); n > 0; n--) more.add((ClassDesc) args.get(at++));
+			if ((flags & LambdaMetafactory.FLAG_BRIDGES) != 0) for (int n = (Integer) args.get(at++); n > 0; n--) shapes.add((MethodTypeDesc) args.get(at++));
+		}
 		var self = ClassDesc.ofInternalName(nameOf(owner, d)); var face = d.typeSymbol().returnType(); var kept = d.typeSymbol().parameterList();
-		var sam = (MethodTypeDesc) d.bootstrapArgs().get(0);
 		var impl = (DirectMethodHandleDesc) d.bootstrapArgs().get(1);
 		var exact = (MethodTypeDesc) d.bootstrapArgs().get(2);
 		return ClassFile.of().build(self, c -> {
-			c.withFlags(AccessFlag.FINAL, AccessFlag.SYNTHETIC).withInterfaceSymbols(face).with(SourceFileAttribute.of(source)).with(NestHostAttribute.of(ClassDesc.ofInternalName(host)));
+			c.withFlags(AccessFlag.FINAL, AccessFlag.SYNTHETIC).withInterfaceSymbols(Stream.concat(Stream.of(face), more.stream()).toList()).with(SourceFileAttribute.of(source)).with(NestHostAttribute.of(ClassDesc.ofInternalName(host)));
 			for (int i = 0; i < kept.size(); i++) c.withField("c" + i, kept.get(i), ClassFile.ACC_FINAL);
 			c.withMethodBody(INIT_NAME, MethodTypeDesc.of(CD_void, kept), 0, b -> {
 				b.lineNumber(line).aload(0).invokespecial(CD_Object, INIT_NAME, MTD_void); var at = 1;
@@ -29,7 +33,7 @@ final class Lambdas {
 				for (var p : kept) { var k = TypeKind.from(p); b.loadLocal(k, at); at += k.slotSize(); }
 				b.invokespecial(self, INIT_NAME, MethodTypeDesc.of(CD_void, kept)).areturn();
 			});
-			c.withMethodBody(d.name().stringValue(), sam, ClassFile.ACC_PUBLIC, b -> body(b.lineNumber(line), self, kept, sam, exact, impl));
+			for (var shape : shapes) c.withMethodBody(d.name().stringValue(), shape, ClassFile.ACC_PUBLIC, b -> body(b.lineNumber(line), self, kept, shape, exact, impl));
 		});
 	}
 
