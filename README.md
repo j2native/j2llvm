@@ -45,6 +45,10 @@ Refused, each with its own message: arrays made at run time, strings as values, 
 
 `static final` values are computed once, when the program is compiled, by running the class's own start-up code on the JVM. Start-up code that could give another result on another day (the clock, files, random numbers) is refused.
 
+## Arithmetic
+
+Exactly Java's: integers wrap, shifts mask their count, division by zero stops, `float` and `double` round after every operation. C compilers fuse `a * b + c` into one operation with one rounding, which is faster and gives other results; Java says so explicitly, with `Math.fma`, and then it is one instruction here too (`--cpu x86-64-v3` or later).
+
 ## Native memory and C
 
 `Address`, `@Import` and `@Export` are the names of [TeaVM](https://teavm.org)'s `teavm-interop`, so the same source also builds with TeaVM. `Address` is a C pointer. `@Export(name = "x")` makes a static method a C function; `@Import(name = "x")` calls one. Bindings for C libraries are generated with jextract-teavm, not typed.

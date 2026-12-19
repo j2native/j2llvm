@@ -152,6 +152,11 @@ abstract class Calls extends Pointers {
 			push(r, r.ll.equals(ll) ? v : let("trunc i64 " + v + " to i32"));
 			return true;
 		}
+		if (key.startsWith("java/lang/Math.fma(")) {
+			if (!c.fused) throw new Refusal(Rule.PROCESSOR, "Math.fma");
+			var r = args[0].t(); var f3 = "llvm.fma." + (r.wide() ? "f64" : "f32"); c.declare(f3, r.ll, r.ll + ", " + r.ll + ", " + r.ll);
+			push(r, let("call " + r.ll + " @" + f3 + "(" + Arrays.stream(args).map(a -> r.ll + " " + a.v()).collect(Collectors.joining(", ")) + ")")); return true;
+		}
 		if (World.BOXES.contains(t.owner()) && t.name().equals("valueOf") && args.length == 1 && args[0].t().cls == null) {
 			w.make(t.owner());
 			var box = c.layout.ref(t.owner(), Set.of(t.owner()));

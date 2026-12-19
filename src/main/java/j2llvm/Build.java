@@ -19,7 +19,7 @@ public final class Build {
 
 	/** Compiles every class below the given folders (or jars) into 'out'. With an entry the result is a program, without one a library. */
 	public void run(List<Path> classes, Path out) throws IOException {
-		var t0 = System.nanoTime(); var ir = new Compiler(read(classes), target, messages).compile() + start(); var tools = Toolchain.get(log); var t1 = System.nanoTime();
+		var t0 = System.nanoTime(); var ir = compiler(classes).compile() + start(); var tools = Toolchain.get(log); var t1 = System.nanoTime();
 		if (keep) Files.writeString(beside(out, ".ll"), ir);
 		var processor = cpu == null ? target.cpu : cpu;
 		var object = beside(out, ".o");
@@ -33,6 +33,9 @@ public final class Build {
 			link(tools, more == null ? List.of(object) : List.of(object, support), out);
 		} finally { if (!keep) { Files.deleteIfExists(object); Files.deleteIfExists(support); } }
 		took = "%d ms: %d to LLVM's text, %d in LLVM, %d linking".formatted((System.nanoTime() - t0) / 1_000_000, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (System.nanoTime() - t2) / 1_000_000);
+	}
+	private Compiler compiler(List<Path> classes) throws IOException {
+		var c = new Compiler(read(classes), target, messages); c.fused |= cpu != null && !cpu.equals("x86-64") && !cpu.equals("x86-64-v2"); return c;
 	}
 	private static Path beside(Path out, String end) { return out.resolveSibling(out.getFileName() + end); }
 	private String start() { return entry == null && target.windows() ? "define i32 @DllMain(ptr %module, i32 %why, ptr %reserved) {\n  ret i32 1\n}\n" : ""; }

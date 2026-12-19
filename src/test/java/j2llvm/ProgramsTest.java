@@ -12,7 +12,7 @@ class ProgramsTest {
 
 	@ParameterizedTest @MethodSource("programs") void same(String name) throws Throwable {
 		var bad = new ArrayList<String>(); var r = new Random(name.hashCode());
-		for (var cpu : new String[] { null, "x86-64-v3" }) try (var t = new Twice(name, Map.of(name + ".java", Files.readString(Path.of("src/test/programs", name + ".java"))), cpu)) {
+		for (var cpu : name.equals("Fused") ? new String[] { "x86-64-v3" } : new String[] { null, "x86-64-v3" }) try (var t = new Twice(name, Map.of(name + ".java", Files.readString(Path.of("src/test/programs", name + ".java"))), cpu)) {
 			for (var f : t.java.entrySet()) for (int k = 0; k < 400; k++) { var d = t.differs(f.getKey(), Arrays.stream(f.getValue().getParameterTypes()).map(p -> p.isPrimitive() ? Numbers.value(p, r) : bytes(r)).toArray()); if (d != null) { bad.add(d); break; } }
 		}
 		assertTrue(bad.isEmpty(), () -> String.join("\n", bad));

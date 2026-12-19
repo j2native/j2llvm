@@ -14,6 +14,7 @@ public final class Compiler {
 	final Data data;
 	final Target target;
 	final boolean messages;
+	boolean fused;          // the processor multiplies and adds in one step
 	private final Set<String> inner;
 	final Ty pointer = new Ty(World.ADDRESS, Set.of(), 0);
 	final Map<String, Method> reached = new LinkedHashMap<>();
@@ -27,7 +28,7 @@ public final class Compiler {
 	public Compiler(List<byte[]> program, Target target, boolean messages) { this(program, target, messages, null); }
 	/** With a set of names: only those functions, and for the linker's eyes only. */
 	Compiler(List<byte[]> program, Target target, boolean messages, Set<String> inner) {
-		this.inner = inner; w = new World(program); layout = new Layout(w, flows); data = new Data(w, layout, flows); this.target = target; this.messages = messages;
+		this.inner = inner; w = new World(program); layout = new Layout(w, flows); data = new Data(w, layout, flows); this.target = target; fused = target.arm(); this.messages = messages;
 	}
 
 	/** The program as LLVM's text. It is written until nothing new is found: only then is every method, every class and every size known. */

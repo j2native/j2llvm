@@ -44,6 +44,9 @@ enum Rule {
 	POINTER("N3-address", "An Address is used as an object here (%s).",
 		"An Address is a plain number to the processor; as an object it would need a box on a heap.",
 		"Keep it typed as Address all the way. In a generic place use address.toLong() and Address.fromLong()."),
+	PROCESSOR("U2-processor", "%s needs a processor that has this instruction.",
+		"The library is being compiled for any x64 processor, the oldest included, and without the instruction it would take a library of its own.",
+		"Name the processor: --cpu x86-64-v3 (every PC since about 2015), or --cpu native for this machine."),
 	UNSUPPORTED("U1-unsupported", "Not built yet: %s.",
 		"This compiler grows one feature at a time, and refuses what it does not know instead of guessing.",
 		"Write it in a simpler form, or keep this part on the JVM.");
