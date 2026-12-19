@@ -213,7 +213,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 - Code that uses `Address` needs a version of that class for the JVM when you run it there. The tests have [one](src/test/java/org/teavm/interop/Address.java), over the Foreign Function and Memory API.
 - `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works; `--entry` makes a program instead of a library; `--keep` leaves LLVM's text and the assembly beside the result.
 
-`mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit, which live in a [TeaVM fork](https://github.com/j2native/teavm).
+`mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
 
 ## How it works
 
