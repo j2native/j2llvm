@@ -21,12 +21,12 @@ class Arrays_ {
 	@Export(name = "checks") static int checks(int n) {
 		var a = new int[3]; var s = new Object[] { "x" }; Object[] t = new String[2]; int[] none = null; var r = 0;
 		r = r * 5 + wrong(() -> a[n] = 1); r = r * 5 + wrong(() -> sum(a[3 - (n & 3)])); r = r * 5 + wrong(() -> sum(new int[n | Integer.MIN_VALUE])); r = r * 5 + wrong(() -> t[0] = 5); r = r * 5 + wrong(() -> t[1] = "fine"); r = r * 5 + wrong(() -> t[0] = null);
-		r = r * 5 + wrong(() -> sum(none)); r = r * 5 + wrong(() -> System.arraycopy(a, 0, a, 1, n)); r = r * 5 + wrong(() -> System.arraycopy(a, n, a, 0, 1)); r = r * 5 + wrong(() -> System.arraycopy(none, 0, a, 0, 0)); return r * 31 + a[0] + a[1] + s.length;
+		r = r * 5 + wrong(() -> sum(none)); r = r * 5 + wrong(() -> System.arraycopy(a, 0, a, 1, n)); r = r * 5 + wrong(() -> System.arraycopy(a, n, a, 0, 1)); r = r * 5 + wrong(() -> System.arraycopy(a, 0, a, 1, 3)); r = r * 5 + wrong(() -> System.arraycopy(a, 0, new int[2], 0, 3)); r = r * 5 + wrong(() -> System.arraycopy(a, 1, new int[5], 0, 3)); r = r * 5 + wrong(() -> System.arraycopy(none, 0, a, 0, 0)); return r * 31 + a[0] + a[1] + s.length;
 	}
 	@Export(name = "messages") static int messages(int n) { String m; try { var g = new long[2][3]; m = "" + g[1][n]; } catch (ArrayIndexOutOfBoundsException e) { m = e.getMessage(); } try { m += new int[-(n & 7)].length; } catch (NegativeArraySizeException e) { m += e.getMessage(); } return m.hashCode(); }
 	@Export(name = "library") static int library(int a, int b) {
 		var x = new int[] { a, b, a ^ b, 7, -a, 0, b, 3 }; var y = Arrays.copyOf(x, 10); Arrays.sort(x); var z = new String[] { "q" + a, "a" + b, "b", "a", "zz" }; Arrays.sort(z); var w = Arrays.copyOfRange(z, 1, 7); Arrays.fill(y, 2, 4, 9); var d = new double[] { a, -0.0, 0.0, Double.NaN, b / 3.0 }; Arrays.sort(d);
 		return (Arrays.toString(x) + Arrays.toString(y) + Arrays.toString(z) + Arrays.toString(w) + Arrays.equals(x, y) + Arrays.equals(x, x.clone()) + Arrays.binarySearch(x, 7) + Arrays.hashCode(z) + Arrays.asList(z).indexOf("b") + Arrays.hashCode(d)).hashCode();
 	}
-	@Export(name = "stable") static int stable(int n) { var a = new Integer[40]; for (int i = 0; i < 40; i++) a[i] = n = n * 1103515245 + 12345; Arrays.sort(a, (p, q) -> Integer.compare(p & 7, q & 7)); var h = 0; for (var v : a) h = h * 31 + v; return h; }
+	@Export(name = "stable") static int stable(int n) { var a = new Integer[40]; for (int i = 0; i < 40; i++) a[i] = n = n * 1103515245 + 12345; Arrays.sort(a, (p, q) -> Integer.compare(p >> 20 & 3, q >> 20 & 3)); var h = 0; for (var v : a) h = h * 31 + v; return h; }
 }
