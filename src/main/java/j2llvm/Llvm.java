@@ -8,7 +8,8 @@ public final class Llvm {
 	private static Path loaded;
 
 	static synchronized void load(Path libLLVM) {
-		if (loaded != null) return; System.load(libLLVM.toAbsolutePath().toString()); loaded = libLLVM;
+		if (loaded != null) return; for (var first : List.of("libunwind.dll", "libc++.dll")) System.load(libLLVM.resolveSibling(first).toAbsolutePath().toString());          // Windows would look for them on the PATH, not beside LLVM
+		System.load(libLLVM.toAbsolutePath().toString()); loaded = libLLVM;
 		LLVMInitializeX86TargetInfo(); LLVMInitializeX86Target(); LLVMInitializeX86TargetMC(); LLVMInitializeX86AsmPrinter(); LLVMInitializeX86AsmParser();
 		LLVMInitializeAArch64TargetInfo(); LLVMInitializeAArch64Target(); LLVMInitializeAArch64TargetMC(); LLVMInitializeAArch64AsmPrinter(); LLVMInitializeAArch64AsmParser();
 	}
@@ -22,7 +23,7 @@ public final class Llvm {
 			if (LLVMParseIRInContext(context, LLVMCreateMemoryBufferWithMemoryRangeCopy(ir, ir.byteSize() - 1, a.allocateFrom("program")), out, error) != 0) throw new IllegalStateException("LLVM did not accept the program text: " + message(error));
 			var module = out.get(C_POINTER, 0);
 			if (LLVMGetTargetFromTriple(triple, out, error) != 0) throw new IllegalStateException(message(error));
-			var machine = LLVMCreateTargetMachine(out.get(C_POINTER, 0), triple, a.allocateFrom(cpu), a.allocateFrom(""), LLVMCodeGenLevelDefault(), LLVMRelocPIC(), LLVMCodeModelDefault());
+			var machine = LLVMCreateTargetMachine(out.get(C_POINTER, 0), triple, cpu.equals("native") ? LLVMGetHostCPUName() : a.allocateFrom(cpu), cpu.equals("native") ? LLVMGetHostCPUFeatures() : a.allocateFrom(""), LLVMCodeGenLevelDefault(), LLVMRelocPIC(), LLVMCodeModelDefault());
 			var layout = LLVMCreateTargetDataLayout(machine); LLVMSetModuleDataLayout(module, layout);
 			var options = LLVMCreatePassBuilderOptions(); LLVMPassBuilderOptionsSetLoopVectorization(options, 1); LLVMPassBuilderOptionsSetSLPVectorization(options, 1); LLVMPassBuilderOptionsSetLoopInterleaving(options, 1); LLVMPassBuilderOptionsSetLoopUnrolling(options, 1);
 			try {

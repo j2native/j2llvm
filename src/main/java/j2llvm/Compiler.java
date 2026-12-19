@@ -18,7 +18,8 @@ public final class Compiler {
 	/** The program as LLVM's text. It is written until nothing new is found: only then is every method, every class and every size known. */
 	public String compile() {
 		var exports = exports(); if (exports.isEmpty() && refusals.isEmpty()) throw new IllegalArgumentException("no method is marked @Export, so there is nothing to compile");
-		refuse(); exports.values().forEach(m -> need(m, null)); var out = new StringBuilder(); long before;
+		refuse(); for (var m : exports.values()) try { need(m, null); } catch (Refusal r) { r.where = w.source(m.owner()) + ":" + m.model().code().orElseThrow().elementStream().filter(LineNumber.class::isInstance).map(e -> ((LineNumber) e).line()).findFirst().orElse(0); refusals.add(r); }
+		refuse(); var out = new StringBuilder(); long before;
 		do {
 			before = known(); out.setLength(0); refusals.clear(); data.globals.clear(); declares.clear(); texts.clear();
 			for (int i = 0; i < order.size(); i++) out.append(translate(order.get(i)));
@@ -70,7 +71,7 @@ public final class Compiler {
 	/** Puts a method on the list of those to compile. */
 	void need(Method m, Emit by) {
 		if (reached.containsKey(m.key())) return; var no = banned(m); if (no != null) throw no;
-		reached.put(m.key(), m); order.add(m); callers.put(m.key(), new Caller(by == null ? null : by.m, by == null ? 0 : by.line));
+		data.statics.ready(m.owner(), World.dotted(m.owner())); reached.put(m.key(), m); order.add(m); callers.put(m.key(), new Caller(by == null ? null : by.m, by == null ? 0 : by.line));
 	}
 	/** Why a library method cannot be used, or null when it can. */
 	Refusal banned(Method m) {

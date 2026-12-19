@@ -5,7 +5,7 @@ import module java.net.http;
 
 /** Reads single files out of a zip on a web server, without fetching the rest: the list at its end first, then the bytes of each file. */
 final class RemoteZip {
-	final HttpClient http; final URI uri; final Map<String, long[]> entries = new HashMap<>();          // name: place of its header, size packed, size, method
+	final HttpClient http; final URI uri; final Map<String, long[]> entries = new HashMap<>(); long length;          // name: place of its header, size packed, size, method
 
 	RemoteZip(HttpClient http, URI uri) { this.http = http; this.uri = uri; }
 
@@ -13,13 +13,14 @@ final class RemoteZip {
 		IOException last = null;
 		for (int i = 0; i < 4; i++) try {
 			var r = http.send(HttpRequest.newBuilder(uri).header("Range", "bytes=" + range).header("User-Agent", "j2llvm").timeout(Duration.ofMinutes(20)).build(), HttpResponse.BodyHandlers.ofByteArray());
-			if (r.statusCode() != 206) throw new IOException("the server answered " + r.statusCode() + " for " + uri); return ByteBuffer.wrap(r.body()).order(ByteOrder.LITTLE_ENDIAN);
+			if (r.statusCode() != 206) throw new IOException("the server answered " + r.statusCode() + " for " + uri);
+			length = Long.parseLong(r.headers().firstValue("Content-Range").orElseThrow(() -> new IOException("no Content-Range from " + uri)).replaceAll(".*/", "")); return ByteBuffer.wrap(r.body()).order(ByteOrder.LITTLE_ENDIAN);
 		} catch (IOException e) { last = e; } catch (InterruptedException e) { throw new InterruptedIOException(); }
 		throw last;
 	}
 
 	private void list() throws IOException {
-		var end = get("-65557"); int at = end.limit() - 22; while (at >= 0 && end.getInt(at) != 0x06054b50) at--; if (at < 0) throw new IOException("not a zip: " + uri);
+		get("0-0"); var end = get(Math.max(0, length - 65557) + "-" + (length - 1)); int at = end.limit() - 22; while (at >= 0 && end.getInt(at) != 0x06054b50) at--; if (at < 0) throw new IOException("not a zip: " + uri);
 		long size = Integer.toUnsignedLong(end.getInt(at + 12)), start = Integer.toUnsignedLong(end.getInt(at + 16)); var b = get(start + "-" + (start + size - 1));
 		for (int p = 0; p < b.limit() && b.getInt(p) == 0x02014b50; ) {
 			int n = b.getShort(p + 28) & 0xFFFF; entries.put(StandardCharsets.UTF_8.decode(b.slice(p + 46, n)).toString(), new long[] { Integer.toUnsignedLong(b.getInt(p + 42)), Integer.toUnsignedLong(b.getInt(p + 20)), Integer.toUnsignedLong(b.getInt(p + 24)), b.getShort(p + 10) });

@@ -1668,6 +1668,122 @@ public class LLVM extends LLVM$shared {
         }
     }
 
+    private static class LLVMGetHostCPUName {
+        public static final FunctionDescriptor DESC = FunctionDescriptor.of(
+            LLVM.C_POINTER    );
+
+        public static final MemorySegment ADDR = SYMBOL_LOOKUP.findOrThrow("LLVMGetHostCPUName");
+
+        public static final MethodHandle HANDLE = Linker.nativeLinker().downcallHandle(ADDR, DESC);
+    }
+
+    /**
+     * Function descriptor for:
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUName()
+     * }
+     */
+    public static FunctionDescriptor LLVMGetHostCPUName$descriptor() {
+        return LLVMGetHostCPUName.DESC;
+    }
+
+    /**
+     * Downcall method handle for:
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUName()
+     * }
+     */
+    public static MethodHandle LLVMGetHostCPUName$handle() {
+        return LLVMGetHostCPUName.HANDLE;
+    }
+
+    /**
+     * Address for:
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUName()
+     * }
+     */
+    public static MemorySegment LLVMGetHostCPUName$address() {
+        return LLVMGetHostCPUName.ADDR;
+    }
+
+    /**
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUName()
+     * }
+     */
+    public static MemorySegment LLVMGetHostCPUName() {
+        var mh$ = LLVMGetHostCPUName.HANDLE;
+        try {
+            if (TRACE_DOWNCALLS) {
+                traceDowncall("LLVMGetHostCPUName");
+            }
+            return (MemorySegment)mh$.invokeExact();
+        } catch (Error | RuntimeException ex) {
+           throw ex;
+        } catch (Throwable ex$) {
+           throw new AssertionError("should not reach here", ex$);
+        }
+    }
+
+    private static class LLVMGetHostCPUFeatures {
+        public static final FunctionDescriptor DESC = FunctionDescriptor.of(
+            LLVM.C_POINTER    );
+
+        public static final MemorySegment ADDR = SYMBOL_LOOKUP.findOrThrow("LLVMGetHostCPUFeatures");
+
+        public static final MethodHandle HANDLE = Linker.nativeLinker().downcallHandle(ADDR, DESC);
+    }
+
+    /**
+     * Function descriptor for:
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUFeatures()
+     * }
+     */
+    public static FunctionDescriptor LLVMGetHostCPUFeatures$descriptor() {
+        return LLVMGetHostCPUFeatures.DESC;
+    }
+
+    /**
+     * Downcall method handle for:
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUFeatures()
+     * }
+     */
+    public static MethodHandle LLVMGetHostCPUFeatures$handle() {
+        return LLVMGetHostCPUFeatures.HANDLE;
+    }
+
+    /**
+     * Address for:
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUFeatures()
+     * }
+     */
+    public static MemorySegment LLVMGetHostCPUFeatures$address() {
+        return LLVMGetHostCPUFeatures.ADDR;
+    }
+
+    /**
+     * {@snippet lang=c :
+     * char *LLVMGetHostCPUFeatures()
+     * }
+     */
+    public static MemorySegment LLVMGetHostCPUFeatures() {
+        var mh$ = LLVMGetHostCPUFeatures.HANDLE;
+        try {
+            if (TRACE_DOWNCALLS) {
+                traceDowncall("LLVMGetHostCPUFeatures");
+            }
+            return (MemorySegment)mh$.invokeExact();
+        } catch (Error | RuntimeException ex) {
+           throw ex;
+        } catch (Throwable ex$) {
+           throw new AssertionError("should not reach here", ex$);
+        }
+    }
+
     private static class LLVMGetErrorMessage {
         public static final FunctionDescriptor DESC = FunctionDescriptor.of(
             LLVM.C_POINTER,

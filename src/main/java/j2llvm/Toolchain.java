@@ -5,12 +5,13 @@ import module java.net.http;
 
 /**
  * The one LLVM and the one linker this compiler works with. They are fetched from their own release the first time, never through Maven:
- * only the three files needed, out of a zip of 190 MB, each checked against the SHA-256 written here. Later runs compare a CRC32.
+ * only the four files needed, out of a zip of 190 MB, each checked against the SHA-256 written here. Later runs compare a CRC32.
  */
 public final class Toolchain {
 	static final String RELEASE = "20261215", VERSION = "23.1.8", ZIP = "llvm-mingw-" + RELEASE + "-ucrt-x86_64", URL = "https://github.com/mstorsjo/llvm-mingw/releases/download/" + RELEASE + "/" + ZIP + ".zip";
 	static final Map<String, String> SHA256 = new TreeMap<>(Map.of(
 		"libLLVM-23.dll", "0d45b741eb009db0d478f3f841de6c43db01f3a3b0cecd1f08091ceccc6961ad",
+		"libunwind.dll", "5ae61366d91c00382d6062f50c341f727fb7ca910fd1c72c3cc1d8423db15fb5",
 		"libc++.dll", "fc83b65b85a968cb94d0286ded745684281cac76b3974bfe305fa06fcd1508c1",
 		"ld.lld.exe", "73c5c9d58756c7c7a1673c5f4280f1226fafc4bbecf8e3503095e4f195e8b38e"));
 

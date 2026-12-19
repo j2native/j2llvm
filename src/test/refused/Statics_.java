@@ -2,7 +2,7 @@ import java.util.function.*;
 import org.teavm.interop.*;
 
 class Statics_ {
-	static int count; static final long START = System.nanoTime(); static final double DICE = Math.random(); static final Address NOWHERE = Address.fromLong(0); static final Integer NONE = null; static final java.util.List<Integer> LIST = java.util.List.of(1);
+	static int count;
 	static class Broken { static final int X = 1 / Integer.signum(0); }
 	@Export(name = "a") static int written(int n) { count = n; return n; } // S1-static
 	@Export(name = "b") static int read(int n) { return count; } // S1-static

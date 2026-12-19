@@ -97,7 +97,7 @@ final class Fn extends Calls {
 			case NewReferenceArrayInstruction i -> throw new Refusal(Rule.ARRAY, World.dotted(i.componentType().asInternalName()) + "[]");
 			case NewMultiArrayInstruction i -> throw new Refusal(Rule.ARRAY, i.arrayType().asSymbol().displayName());
 			case MonitorInstruction _ -> throw new Refusal(Rule.IDENTITY, "synchronized");
-			case ThrowInstruction _ -> { var v = pop(); stop(w.kind(v.t()) == Kind.NULL ? "java.lang.NullPointerException" : v.t().text != null ? v.t().text : World.dotted(v.t().cls)); }
+			case ThrowInstruction _ -> { var v = pop(); stop(w.kind(v.t()) == Kind.NULL ? "java.lang.NullPointerException" : v.t().text != null ? v.t().text : World.dotted(v.t().can.size() == 1 ? v.t().can.iterator().next() : v.t().cls)); }
 			case ReturnInstruction i -> giveBack(i.typeKind());
 			case StackInstruction i -> shuffle(i.opcode());
 			case NopInstruction _ -> { }

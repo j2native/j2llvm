@@ -11,9 +11,9 @@ abstract class Values extends Arith {
 	String classOf(String object) { return let("load i32, ptr " + object); }
 
 	void make(String k, List<Label> here) {
-		if (w.kind(k) == Kind.THROWN) { push(new Ty(k, Set.of(), 0).site(++tmp), "null"); return; }
+		if (w.kind(k) == Kind.THROWN) { push(new Ty(k, Set.of(k), 0).site(++tmp), "null"); return; }
 		if (!w.user.contains(k) && !k.contains("$$L")) throw new Refusal(Rule.LIBRARY, World.dotted(k));
-		w.make(k); var t = c.layout.ref(k, Set.of(k)).site(++tmp); var size = t.size; var b = fresh(size);
+		c.data.statics.ready(k, World.dotted(k)); w.make(k); var t = c.layout.ref(k, Set.of(k)).site(++tmp); var size = t.size; var b = fresh(size);
 		if (w.changing(k)) { c.declare("llvm.memset.p0.i64", "void", "ptr, i8, i64, i1"); ln("call void @llvm.memset.p0.i64(ptr align 8 " + b + ", i8 0, i64 " + size + ", i1 false)"); }
 		ln("store i32 " + w.id(k) + ", ptr " + b); here.forEach(l -> sites.put(l, t)); push(t, b);
 	}
