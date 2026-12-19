@@ -20,7 +20,8 @@ public final class Main implements Callable<Integer> {
 
 	@Override public Integer call() throws Exception {
 		if (!List.of("0", "1", "2", "3", "s", "z").contains(level)) { System.err.println("j2llvm: -O takes 0, 1, 2, 3, s or z, not " + level); return 2; }
-		var b = new Build(); b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.level = level; b.keep = keep; b.heap = heap || main != null; b.main = main;
+		var b = new Build(); b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.level = level; b.keep = keep;
+		b.heap = heap || main != null; b.main = main;
 		try { b.run(classes, out); return 0; } catch (Refused e) {
 			System.err.println(e.getMessage()); System.err.println("j2llvm: " + e.all.size() + (e.all.size() == 1 ? " problem" : " problems") + ", nothing written"); return 1;
 		}

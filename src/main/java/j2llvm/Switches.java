@@ -37,7 +37,8 @@ abstract class Switches extends Values {
 		return r;
 	}
 	private String firstOrNull(Val o, String from, List<ConstantDesc> labels) {
-		if (w.kind(o.t()) == Kind.NULL) return "-1"; var n = tmp++; var r = slot("f" + n, "i32"); ln("store i32 -1, ptr " + r); ln("br i1 " + let("icmp eq ptr " + o.v() + ", null") + ", label %Q" + n + ", label %P" + n);
+		if (w.kind(o.t()) == Kind.NULL) return "-1"; var n = tmp++; var r = slot("f" + n, "i32"); ln("store i32 -1, ptr " + r);
+		ln("br i1 " + let("icmp eq ptr " + o.v() + ", null") + ", label %Q" + n + ", label %P" + n);
 		mark("P" + n); ln("store i32 " + first(o, from, labels) + ", ptr " + r); end("br label %Q" + n); mark("Q" + n); return let("load i32, ptr " + r);
 	}
 	private String matches(Val o, ConstantDesc label) {
@@ -67,14 +68,18 @@ abstract class Switches extends Values {
 	/** What an object says of itself, null when there is none or it says so. */
 	private Val text(Ty t, ClassDesc d, String v) {
 		if (t.cls == null) { var n = switch (d.descriptorString()) { case "J", "F", "D", "Z", "C" -> d; default -> ConstantDescs.CD_int; }; invoked(Opcode.INVOKESTATIC, World.STRING, "valueOf", MethodTypeDesc.of(ConstantDescs.CD_String, n), null, new Val(t, v)); return pop(); }
-		if (w.kind(t) == Kind.POINTER) throw new Refusal(Rule.POINTER, "joined to a string"); if (t.can.isEmpty()) return new Val(c.layout.ref(World.STRING, Set.of()), "null"); if (t.can.equals(Set.of(World.STRING))) return new Val(t, v);
-		var n = tmp++; var r = slot("x" + n, "ptr"); ln("store ptr null, ptr " + r); var o = new Val(t.fresh(true), v); ln("br i1 " + let("icmp eq ptr " + v + ", null") + ", label %Z" + n + ", label %Y" + n);
-		mark("Y" + n); virtual(World.OBJECT, "toString", MethodTypeDesc.of(ConstantDescs.CD_String), o); ln("store ptr " + num() + ", ptr " + r); end("br label %Z" + n); mark("Z" + n); return new Val(c.layout.ref(World.STRING, Set.of(World.STRING)), let("load ptr, ptr " + r));
+		if (w.kind(t) == Kind.POINTER) throw new Refusal(Rule.POINTER, "joined to a string"); if (t.can.isEmpty()) return new Val(c.layout.ref(World.STRING, Set.of()), "null");
+		if (t.can.equals(Set.of(World.STRING))) return new Val(t, v);
+		var n = tmp++; var r = slot("x" + n, "ptr"); ln("store ptr null, ptr " + r); var o = new Val(t.fresh(true), v);
+		ln("br i1 " + let("icmp eq ptr " + v + ", null") + ", label %Z" + n + ", label %Y" + n);
+		mark("Y" + n); virtual(World.OBJECT, "toString", MethodTypeDesc.of(ConstantDescs.CD_String), o); ln("store ptr " + num() + ", ptr " + r); end("br label %Z" + n);
+		mark("Z" + n); return new Val(c.layout.ref(World.STRING, Set.of(World.STRING)), let("load ptr, ptr " + r));
 	}
 	/** One string out of several: a call of 'joined' with two to four at a time. */
 	private void join(List<Val> all) {
 		while (all.size() > 1) {
-			var n = Math.min(4, all.size()); var now = all.subList(0, n).toArray(Val[]::new); var one = call(World.STRING, "joined(" + "Ljava/lang/String;".repeat(n) + ")Ljava/lang/String;", now); all.subList(0, n).clear(); all.addFirst(one);
+			var n = Math.min(4, all.size()); var now = all.subList(0, n).toArray(Val[]::new);
+			var one = call(World.STRING, "joined(" + "Ljava/lang/String;".repeat(n) + ")Ljava/lang/String;", now); all.subList(0, n).clear(); all.addFirst(one);
 		}
 		push(all.getFirst().t(), all.getFirst().v());
 	}
@@ -90,7 +95,8 @@ abstract class Switches extends Values {
 	private void shown(String k) {
 		var a = pop(); var all = new ArrayList<Val>(); var so = w.simple(k) + "[";
 		for (var f : (Iterable<FieldModel>) w.fields(k)::iterator) {
-			var n = f.fieldName().stringValue(); all.add(literal(so + n + "=")); var p = c.layout.place(k, n); all.add(text(p.type(), f.fieldTypeSymbol(), let("load " + p.type().ll + ", ptr " + at(a.v(), p.at())))); so = ", ";
+			var n = f.fieldName().stringValue(); all.add(literal(so + n + "=")); var p = c.layout.place(k, n);
+			all.add(text(p.type(), f.fieldTypeSymbol(), let("load " + p.type().ll + ", ptr " + at(a.v(), p.at())))); so = ", ";
 		}
 		all.add(literal(all.isEmpty() ? so + "]" : "]")); join(all);
 	}
@@ -127,8 +133,10 @@ abstract class Switches extends Values {
 	}
 	/** Objects.equals, for the classes that get to this place. */
 	private String alike(Val a, Val b) {
-		if (a.t().can.isEmpty()) return let("icmp eq ptr " + a.v() + ", " + b.v()); if (a.t().can.equals(Set.of(World.STRING)) && World.STRING.equals(a.t().cls)) return let("icmp ne i32 " + both("same", "Z", a, b) + ", 0");
-		var same = let("icmp eq ptr " + a.v() + ", " + b.v()); var other = when(let("and i1 " + let("icmp ne ptr " + a.v() + ", null") + ", " + let("xor i1 " + same + ", true")), () -> { virtual(World.OBJECT, "equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_Object), new Val(a.t().fresh(true), a.v()), b); return let("icmp ne i32 " + num() + ", 0"); });
+		if (a.t().can.isEmpty()) return let("icmp eq ptr " + a.v() + ", " + b.v());
+		if (a.t().can.equals(Set.of(World.STRING)) && World.STRING.equals(a.t().cls)) return let("icmp ne i32 " + both("same", "Z", a, b) + ", 0");
+		var same = let("icmp eq ptr " + a.v() + ", " + b.v());
+		var other = when(let("and i1 " + let("icmp ne ptr " + a.v() + ", null") + ", " + let("xor i1 " + same + ", true")), () -> { virtual(World.OBJECT, "equals", MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_Object), new Val(a.t().fresh(true), a.v()), b); return let("icmp ne i32 " + num() + ", 0"); });
 		return let("or i1 " + same + ", " + other);
 	}
 	/** One of String's own static helpers, for which null is a string like any other. */
@@ -155,8 +163,11 @@ abstract class Switches extends Values {
 			switch (w.kind(t)) {
 				case VALUE -> part(k, "." + f.fieldName().stringValue(), "hashCode", "()I", new Val(t, x));
 				case OBJECT -> {
-					var o = new Val(t.fresh(true), let("load ptr, ptr " + x)); var n = tmp++; var h = slot("h" + n, "i32"); ln("store i32 0, ptr " + h); ln("br i1 " + let("icmp eq ptr " + o.v() + ", null") + ", label %I" + n + ", label %H" + n);
-					mark("H" + n); if (t.can.isEmpty()) end("unreachable"); else { virtual(World.OBJECT, "hashCode", MethodTypeDesc.of(ConstantDescs.CD_int), o); ln("store i32 " + num() + ", ptr " + h); end("br label %I" + n); } mark("I" + n); push(Ty.I32, let("load i32, ptr " + h));
+					var o = new Val(t.fresh(true), let("load ptr, ptr " + x)); var n = tmp++; var h = slot("h" + n, "i32"); ln("store i32 0, ptr " + h);
+					ln("br i1 " + let("icmp eq ptr " + o.v() + ", null") + ", label %I" + n + ", label %H" + n);
+					mark("H" + n);
+					if (t.can.isEmpty()) end("unreachable"); else { virtual(World.OBJECT, "hashCode", MethodTypeDesc.of(ConstantDescs.CD_int), o); ln("store i32 " + num() + ", ptr " + h); end("br label %I" + n); }
+					mark("I" + n); push(Ty.I32, let("load i32, ptr " + h));
 				}
 				case TEXT -> push(Ty.I32, both("hash", "I", new Val(t, let("load ptr, ptr " + x))));
 				case NUMBER -> {

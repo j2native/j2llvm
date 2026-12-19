@@ -40,7 +40,8 @@ final class TDecimals {
 
 	private static String shortest(int q, long c, long one, int least, int more) {
 		var odd = c & 1; var even = c != one || q == least; var mid = c << 2; var low = mid - (even ? 2 : 1); var k = (int) (q * 661_971_961_083L - (even ? 0 : 274_743_187_321L) >> 41);
-		var h = q + log2(-k) + 2; long g1 = POWERS[(k - FIRST) * 2], g0 = POWERS[(k - FIRST) * 2 + 1]; long v = scaled(g1, g0, mid << h), a = scaled(g1, g0, low << h), b = scaled(g1, g0, mid + 2 << h), s = v >> 2; k += more;
+		var h = q + log2(-k) + 2; long g1 = POWERS[(k - FIRST) * 2], g0 = POWERS[(k - FIRST) * 2 + 1];
+		long v = scaled(g1, g0, mid << h), a = scaled(g1, g0, low << h), b = scaled(g1, g0, mid + 2 << h), s = v >> 2; k += more;
 		if (s >= 100) { var d = s / 10 * 10; boolean down = a + odd <= d << 2, up = (d + 10 << 2) + odd <= b; if (down != up) return text(down ? d : d + 10, k); }
 		boolean down = a + odd <= s << 2, up = (s + 1 << 2) + odd <= b; if (down != up) return text(down ? s : s + 1, k);
 		var near = v - (s + s + 1 << 1); return text(near < 0 || near == 0 && (s & 1) == 0 ? s : s + 1, k);

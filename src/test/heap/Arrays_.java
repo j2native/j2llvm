@@ -15,6 +15,8 @@ class Arrays_ {
 	@Export(name = "grid") static int grid(int n) { var g = new int[3][n & 7]; var h = new String[2][3][]; for (int i = 0; i < 3; i++) for (int j = 0; j < g[i].length; j++) g[i][j] = i * 10 + j; h[1][2] = new String[] { "x" }; var r = 0; for (var row : g) for (var v : row) r = r * 31 + v; return r * 31 + h.length + h[0].length + (h[0][0] == null ? 100 : 0) + h[1][2][0].length(); }
 	@Export(name = "varargs") static int varargs(int n) { return sum() + sum(n) * 3 + sum(n, 2, 3) * 5; }
 	@Export(name = "kept") static int kept(int n) { KEPT[n & 1] += n; return KEPT[0] * 31 + KEPT[1] + KEPT[2] + STILL[(n & 0x7FFFFFFF) % 3] + WORDS[0][1].length() + WORDS[1].length + (WORDS[2] == null ? 5 : 6) + (WORDS[3][1] == null ? 7 : 8); }
+	static final short[] SHORTS = { 5, 6, 7 }; static final float[] NEVER = { 1.5f, 2.5f };
+	@Export(name = "kept_and_never_copied") static float shorts(int n) { SHORTS[n & 1] += n; SHORTS[2]++; return SHORTS[0] * 3 + SHORTS[1] * 7 + SHORTS[2] + NEVER[n & 1]; }
 	@Export(name = "copied") static int copied(int n) { var a = new int[] { n, 2, 3, 4, 5 }; var b = a.clone(); b[0]++; System.arraycopy(a, 0, b, 1, 3); System.arraycopy(b, 0, b, 1, 4); System.arraycopy(b, 2, b, 0, 3); var c = new String[] { "a", "b" }.clone(); return Arrays.hashCode(a) * 31 + Arrays.hashCode(b) + c[1].length() + (a == b ? 1 : 0); }
 	@Export(name = "checks") static int checks(int n) {
 		var a = new int[3]; var s = new Object[] { "x" }; Object[] t = new String[2]; int[] none = null; var r = 0;

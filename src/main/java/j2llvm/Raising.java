@@ -21,14 +21,17 @@ abstract class Raising extends Emit {
 	void raise(Val x) {
 		var rest = x.t().can;
 		for (var h : around) {
-			var type = h.catchType().map(ClassEntry::asInternalName).orElse(World.OBJECT); var taken = rest.stream().filter(k -> w.supers(k).contains(type)).collect(Collectors.toCollection(TreeSet::new));
+			var type = h.catchType().map(ClassEntry::asInternalName).orElse(World.OBJECT);
+			var taken = rest.stream().filter(k -> w.supers(k).contains(type)).collect(Collectors.toCollection(TreeSet::new));
 			if (taken.isEmpty()) continue; if (taken.size() == rest.size()) { caught(h.handler(), x.v(), taken); return; }
-			var n = tmp++; ln("br i1 " + is(new Val(x.t().as(World.THROWABLE, rest), x.v()), type) + ", label %C" + n + ", label %D" + n); mark("C" + n); caught(h.handler(), x.v(), taken); mark("D" + n);
+			var n = tmp++; ln("br i1 " + is(new Val(x.t().as(World.THROWABLE, rest), x.v()), type) + ", label %C" + n + ", label %D" + n); mark("C" + n);
+			caught(h.handler(), x.v(), taken); mark("D" + n);
 			rest = new TreeSet<>(rest); rest.removeAll(taken);
 		}
 		if (rest.isEmpty()) { end("unreachable"); return; }
 		if (!heard()) { last(new Val(x.t().as(World.THROWABLE, rest), x.v())); end("unreachable"); return; }
-		c.flows.add(m.key() + "#x", rest); var r = result(); if (r == null) end("ret ptr " + x.v()); else end("ret " + both(r) + " " + let("insertvalue " + both(r) + " poison, ptr " + x.v() + ", 1"));
+		c.flows.add(m.key() + "#x", rest); var r = result();
+		if (r == null) end("ret ptr " + x.v()); else end("ret " + both(r) + " " + let("insertvalue " + both(r) + " poison, ptr " + x.v() + ", 1"));
 	}
 	/** Nobody will take it: says what happened and ends the program. */
 	abstract void last(Val x);

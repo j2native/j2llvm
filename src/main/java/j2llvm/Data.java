@@ -5,7 +5,8 @@ import module java.base;
 /** Fixed data of the program: enum constants, 'static final' objects and tables, as LLVM constants. */
 final class Data {
 	private static final String SAME = "internal unnamed_addr constant ";          // whoever has the same content may share the place
-	final World w; final Layout layout; final Flows flows; final Statics statics; final Map<String, String> globals = new LinkedHashMap<>(); private final Map<String, String> names = new HashMap<>(); private final Map<String, String> made = new IdentityHashMap<>();
+	final World w; final Layout layout; final Flows flows; final Statics statics; final Map<String, String> globals = new LinkedHashMap<>();
+	private final Map<String, String> names = new HashMap<>(); private final Map<String, String> made = new IdentityHashMap<>();
 	void clear() { globals.clear(); names.clear(); made.clear(); }
 
 	Data(World w, Layout layout, Flows flows) { this.w = w; this.layout = layout; this.flows = flows; statics = new Statics(w); }
@@ -115,7 +116,8 @@ final class Data {
 	/** Makes known what a field of an enum's constants holds. */
 	void column(String key, Object[] all) {
 		for (var o : all) if (has(o, key)) {
-			var v = read(o, key, World.dotted(key)); flows.add(key, v == null || v instanceof String ? Set.of(World.STRING) : v.getClass().isArray() ? elements(v, World.dotted(key)) : classes(v, World.dotted(key)));
+			var v = read(o, key, World.dotted(key));
+			flows.add(key, v == null || v instanceof String ? Set.of(World.STRING) : v.getClass().isArray() ? elements(v, World.dotted(key)) : classes(v, World.dotted(key)));
 		}
 	}
 	private boolean has(Object o, String key) { return w.supers(o.getClass().getName().replace('.', '/')).contains(key.substring(0, key.lastIndexOf('.'))); }

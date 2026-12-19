@@ -14,7 +14,8 @@ final class TTexts {
 	static String[] split(String s, String by, int limit) {
 		by = plain(by); var n = s.length(); var k = by.length(); var r = new String[8]; int count = 0, from = 0, at;
 		while ((limit <= 0 || count < limit - 1) && (at = next(s, by, from)) >= 0) { if (count == r.length) r = more(r, count * 2); r[count++] = s.substring(from, at); from = at + k; }
-		if (count == 0) return new String[] { s }; if (count == r.length) r = more(r, count + 1); r[count++] = s.substring(from); if (limit == 0) while (count > 0 && r[count - 1].isEmpty()) count--;
+		if (count == 0) return new String[] { s }; if (count == r.length) r = more(r, count + 1); r[count++] = s.substring(from);
+		if (limit == 0) while (count > 0 && r[count - 1].isEmpty()) count--;
 		return more(r, count);
 	}
 	/** Where the text is cut next. An empty separator cuts between all characters, but not before the first. */
@@ -22,7 +23,8 @@ final class TTexts {
 	private static String[] more(String[] all, int n) { var r = new String[n]; for (int i = 0; i < n && i < all.length; i++) r[i] = all[i]; return r; }
 	private static String plain(String by) {
 		var r = new StringBuilder(); for (int i = 0; i < by.length(); i++) {
-			var c = by.charAt(i); if (c == '\\' && i + 1 < by.length() && !Character.isLetterOrDigit(by.charAt(i + 1))) r.append(by.charAt(++i)); else if ("\\.[]{}()*+-?^$|".indexOf(c) < 0 || c == '-' || c == ']' || c == '}') r.append(c);
+			var c = by.charAt(i);
+			if (c == '\\' && i + 1 < by.length() && !Character.isLetterOrDigit(by.charAt(i + 1))) r.append(by.charAt(++i)); else if ("\\.[]{}()*+-?^$|".indexOf(c) < 0 || c == '-' || c == ']' || c == '}') r.append(c);
 			else throw new UnsupportedOperationException("String.split with the regular expression " + by);
 		}
 		return r.toString();
@@ -33,7 +35,8 @@ final class TTexts {
 		var r = new StringBuilder(n + 4).append(s, 0, i);
 		while (i < n) {
 			var c = s.codePointAt(i); var more = c < 128 ? null : TCases.special(c, upper);
-			if (c == 0x3A3 && !upper && ends(s, i)) r.append('\u03C2'); else if (more != null) r.append(more); else r.appendCodePoint(upper ? Character.toUpperCase(c) : Character.toLowerCase(c)); i += Character.charCount(c);
+			if (c == 0x3A3 && !upper && ends(s, i)) r.append('\u03C2'); else if (more != null) r.append(more); else r.appendCodePoint(upper ? Character.toUpperCase(c) : Character.toLowerCase(c));
+			i += Character.charCount(c);
 		}
 		return r.toString();
 	}

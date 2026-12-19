@@ -35,8 +35,10 @@ public final class TLong extends Number implements Comparable<Long> {
 	public static long parseLong(String s) { return parseLong(s, 10); }
 	public static long parseLong(String s, int radix) { return parse(s, radix, Long.MIN_VALUE, Long.MAX_VALUE); }
 	static long parse(String s, int radix, long min, long max) {
-		if (s == null) throw new NumberFormatException("Cannot parse null string"); if (radix < 2 || radix > 36) throw new NumberFormatException("radix " + radix + (radix < 2 ? " less than Character.MIN_RADIX" : " greater than Character.MAX_RADIX"));
-		var n = s.length(); var minus = n > 0 && s.charAt(0) == '-'; var i = minus || n > 0 && s.charAt(0) == '+' ? 1 : 0; var limit = minus ? min : -max; var v = 0L; if (i == n) throw wrong(s, radix);
+		if (s == null) throw new NumberFormatException("Cannot parse null string");
+		if (radix < 2 || radix > 36) throw new NumberFormatException("radix " + radix + (radix < 2 ? " less than Character.MIN_RADIX" : " greater than Character.MAX_RADIX"));
+		var n = s.length(); var minus = n > 0 && s.charAt(0) == '-'; var i = minus || n > 0 && s.charAt(0) == '+' ? 1 : 0; var limit = minus ? min : -max; var v = 0L;
+		if (i == n) throw wrong(s, radix);
 		for (; i < n; i++) { var d = Character.digit(s.charAt(i), radix); if (d < 0 || v < (limit + d) / radix) throw wrong(s, radix); v = v * radix - d; }          // counts down, for the smallest number has no positive twin
 		return minus ? v : -v;
 	}

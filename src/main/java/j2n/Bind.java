@@ -69,7 +69,8 @@ public final class Bind {
 	/** The constructor of a class that fills in the one abstract method with a call to the address. */
 	private static MethodHandle implement(Class<?> type) {
 		try {
-			var m = declared(type); var up = type.describeConstable().orElseThrow(); var self = ClassDesc.of(type.getName() + "$C"); var t = MethodType.methodType(m.getReturnType(), m.getParameterTypes()).describeConstable().orElseThrow();
+			var m = declared(type); var up = type.describeConstable().orElseThrow(); var self = ClassDesc.of(type.getName() + "$C");
+			var t = MethodType.methodType(m.getReturnType(), m.getParameterTypes()).describeConstable().orElseThrow();
 			var boot = MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of("j2n.Bind"), "through", MethodTypeDesc.ofDescriptor("(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;"));
 			var b = ClassFile.of().build(self, c -> c.withSuperclass(up).withFlags(ClassFile.ACC_PUBLIC)
 				.withMethodBody("<init>", ConstantDescs.MTD_void, ClassFile.ACC_PUBLIC, k -> k.aload(0).invokespecial(up, "<init>", ConstantDescs.MTD_void).return_())

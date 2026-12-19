@@ -9,7 +9,8 @@ final class World {
 	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "j2n/Address", FUNCTION = "j2n/Function", BUILDER = "java/lang/StringBuilder", CHARACTER = "java/lang/Character";
 	static final Set<String> BOXES = Set.of("java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean");
 
-	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>(); final Set<String> user = new TreeSet<>(), theirs = new HashSet<>();          // theirs: written with TeaVM's names for j2n
+	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>();
+	final Set<String> user = new TreeSet<>(), theirs = new HashSet<>();          // theirs: written with TeaVM's names for j2n
 	final Set<String> ours = new HashSet<>();          // classes of tjdk
 	private final Map<String, ClassModel> jdk = new HashMap<>();
 	final List<String> made = new ArrayList<>();          // every class an object is made of; the place in this list is the class number
@@ -67,7 +68,8 @@ final class World {
 	int id(String c) { return made.indexOf(c) + 1; }
 	/** The classes in the order of their family, so that "is it a ..." is one comparison of two numbers where it can be. */
 	void order() {
-		var up = new HashMap<String, String>(); for (var c : made) { var line = new StringBuilder(); for (var k = c; k != null; k = superOf(k)) line.insert(0, k + "\0"); up.put(c, line.toString()); }
+		var up = new HashMap<String, String>();
+		for (var c : made) { var line = new StringBuilder(); for (var k = c; k != null; k = superOf(k)) line.insert(0, k + "\0"); up.put(c, line.toString()); }
 		made.sort(Comparator.comparing(up::get));
 	}
 	boolean isInterface(String c) { var m = get(c); return m != null && m.flags().has(AccessFlag.INTERFACE); }

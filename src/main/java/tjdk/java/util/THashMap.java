@@ -48,18 +48,21 @@ public class THashMap<K, V> extends TAbstractMap<K, V> implements Cloneable, jav
 	}
 	/** Twice the rows. Within a row everyone keeps the order, as in the JDK. */
 	@SuppressWarnings("unchecked") private void grow() {
-		var old = rows; var size = old == null ? limit > 0 ? limit : 16 : old.length * 2; rows = new THashNode[size]; limit = (int) Math.min(size * load, Integer.MAX_VALUE); if (old == null) return;
+		var old = rows; var size = old == null ? limit > 0 ? limit : 16 : old.length * 2; rows = new THashNode[size]; limit = (int) Math.min(size * load, Integer.MAX_VALUE);
+		if (old == null) return;
 		for (var row : old) { THashNode<K, V> low = null, high = null; for (var e = row; e != null; ) { var next = e.next; e.next = null; if ((e.hash & old.length) == 0) { if (low == null) rows[e.hash & size - 1] = e; else low.next = e; low = e; } else { if (high == null) rows[e.hash & size - 1] = e; else high.next = e; high = e; } e = next; } }
 	}
 	private THashNode<K, V> add(K k, V v) {
-		if (rows == null) grow(); var h = hash(k); var i = h & rows.length - 1; var e = new THashNode<>(h, k, v); if (rows[i] == null) rows[i] = e; else { var last = rows[i]; while (last.next != null) last = last.next; last.next = e; }
+		if (rows == null) grow(); var h = hash(k); var i = h & rows.length - 1; var e = new THashNode<>(h, k, v);
+		if (rows[i] == null) rows[i] = e; else { var last = rows[i]; while (last.next != null) last = last.next; last.next = e; }
 		changes++; made(e); if (++n > limit) grow(); return e;
 	}
 	/** What computeIfAbsent, compute and merge do in the JDK: they grow before they look, and a new key goes to the front of its row. */
 	private void early() { if (rows == null || n > limit) grow(); }
 	private void front(K k, V v) { var h = hash(k); var i = h & rows.length - 1; var e = new THashNode<>(h, k, v); e.next = rows[i]; rows[i] = e; changes++; n++; made(e); }
 	THashNode<K, V> take(Object k) {
-		var e = find(k); if (e == null) return null; var i = e.hash & rows.length - 1; if (rows[i] == e) rows[i] = e.next; else { var before = rows[i]; while (before.next != e) before = before.next; before.next = e.next; }
+		var e = find(k); if (e == null) return null; var i = e.hash & rows.length - 1;
+		if (rows[i] == e) rows[i] = e.next; else { var before = rows[i]; while (before.next != e) before = before.next; before.next = e.next; }
 		changes++; n--; gone(e); return e;
 	}
 	/** For a map that keeps an order of its own. */
@@ -82,16 +85,20 @@ public class THashMap<K, V> extends TAbstractMap<K, V> implements Cloneable, jav
 	void emptied() { }
 	private void same(int seen) { if (changes != seen) throw new ConcurrentModificationException(); }
 	@Override public V computeIfAbsent(K k, Function<? super K, ? extends V> make) {
-		Objects.requireNonNull(make); early(); var e = find(k); if (e != null && e.value != null) { used(e); return e.value; } var seen = changes; V v = make.apply(k); same(seen); if (v == null) return null; if (e == null) front(k, v); else { e.value = v; used(e); } return v;
+		Objects.requireNonNull(make); early(); var e = find(k); if (e != null && e.value != null) { used(e); return e.value; } var seen = changes; V v = make.apply(k);
+		same(seen); if (v == null) return null; if (e == null) front(k, v); else { e.value = v; used(e); } return v;
 	}
 	@Override public V computeIfPresent(K k, BiFunction<? super K, ? super V, ? extends V> change) {
-		Objects.requireNonNull(change); var e = find(k); if (e == null || e.value == null) return null; var seen = changes; V v = change.apply(k, e.value); same(seen); if (v == null) take(k); else { e.value = v; used(e); } return v;
+		Objects.requireNonNull(change); var e = find(k); if (e == null || e.value == null) return null; var seen = changes; V v = change.apply(k, e.value); same(seen);
+		if (v == null) take(k); else { e.value = v; used(e); } return v;
 	}
 	@Override public V compute(K k, BiFunction<? super K, ? super V, ? extends V> change) {
-		Objects.requireNonNull(change); early(); var e = find(k); var seen = changes; V v = change.apply(k, e == null ? null : e.value); same(seen); if (e == null) { if (v != null) front(k, v); } else if (v == null) take(k); else { e.value = v; used(e); } return v;
+		Objects.requireNonNull(change); early(); var e = find(k); var seen = changes; V v = change.apply(k, e == null ? null : e.value); same(seen);
+		if (e == null) { if (v != null) front(k, v); } else if (v == null) take(k); else { e.value = v; used(e); } return v;
 	}
 	@Override public V merge(K k, V v, BiFunction<? super V, ? super V, ? extends V> both) {
-		Objects.requireNonNull(both); Objects.requireNonNull(v); early(); var e = find(k); if (e == null) { front(k, v); return v; } if (e.value != null) { var seen = changes; v = both.apply(e.value, v); same(seen); } if (v == null) take(k); else { e.value = v; used(e); } return v;
+		Objects.requireNonNull(both); Objects.requireNonNull(v); early(); var e = find(k); if (e == null) { front(k, v); return v; }
+		if (e.value != null) { var seen = changes; v = both.apply(e.value, v); same(seen); } if (v == null) take(k); else { e.value = v; used(e); } return v;
 	}
 	@Override public void forEach(BiConsumer<? super K, ? super V> action) { Objects.requireNonNull(action); var seen = changes; for (var e = first(); e != null; e = after(e)) action.accept(e.key, e.value); same(seen); }
 	@Override public void replaceAll(BiFunction<? super K, ? super V, ? extends V> change) { Objects.requireNonNull(change); var seen = changes; for (var e = first(); e != null; e = after(e)) e.value = change.apply(e.key, e.value); same(seen); }

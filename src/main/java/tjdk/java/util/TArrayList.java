@@ -60,7 +60,8 @@ public class TArrayList<E> extends TAbstractList<E> implements RandomAccess, Clo
 	@Override public void forEach(Consumer<? super E> action) { Objects.requireNonNull(action); var seen = modCount; for (int i = 0; modCount == seen && i < size; i++) action.accept(get(i)); if (modCount != seen) throw new ConcurrentModificationException(); }
 	@Override public void replaceAll(UnaryOperator<E> change) { Objects.requireNonNull(change); var seen = modCount; for (int i = 0; modCount == seen && i < size; i++) all[i] = change.apply(get(i)); if (modCount != seen) throw new ConcurrentModificationException(); }
 	@Override public boolean removeIf(Predicate<? super E> gone) {
-		Objects.requireNonNull(gone); var seen = modCount; var out = new boolean[size]; var any = false; for (int i = 0; modCount == seen && i < size; i++) any |= out[i] = gone.test(get(i)); if (modCount != seen) throw new ConcurrentModificationException();
+		Objects.requireNonNull(gone); var seen = modCount; var out = new boolean[size]; var any = false;
+		for (int i = 0; modCount == seen && i < size; i++) any |= out[i] = gone.test(get(i)); if (modCount != seen) throw new ConcurrentModificationException();
 		if (!any) return false; var n = 0; for (int i = 0; i < size; i++) if (!out[i]) all[n++] = all[i]; Arrays.fill(all, n, size, null); size = n; modCount++; return true;
 	}
 	@Override @SuppressWarnings("unchecked") public void sort(Comparator<? super E> by) { var seen = modCount; Arrays.sort((E[]) all, 0, size, by); if (modCount != seen) throw new ConcurrentModificationException(); modCount++; }

@@ -49,7 +49,8 @@ public final class Loader extends ClassLoader {
 	private static boolean uses(ClassModel m) { for (var e : m.constantPool()) if (e instanceof Utf8Entry u && u.stringValue().contains("j2n/")) return true; return false; }
 	/** The name and the library of a C function. */
 	private static String[] imported(MethodModel m) {
-		var a = m.findAttribute(Attributes.runtimeVisibleAnnotations()).stream().flatMap(x -> x.annotations().stream()).filter(x -> x.className().equalsString("Lj2n/Import;")).findFirst().orElse(null); if (a == null) return null;
+		var a = m.findAttribute(Attributes.runtimeVisibleAnnotations()).stream().flatMap(x -> x.annotations().stream()).filter(x -> x.className().equalsString("Lj2n/Import;")).findFirst().orElse(null);
+		if (a == null) return null;
 		var r = new String[] { "", "" }; for (var e : a.elements()) r[e.name().equalsString("name") ? 0 : 1] = ((AnnotationValue.OfString) e.value()).stringValue(); return r;
 	}
 	private static void call(CodeBuilder b, String[] f, MethodTypeDesc t) {

@@ -16,7 +16,8 @@ final class Image {
 	}
 	/** The class of an object, under its name in the program. */
 	String type(Object v, String what) {
-		if (v instanceof Class<?>) return "java/lang/Class"; var n = v.getClass().descriptorString().replaceAll("Ltjdk/((?:\\w+/)*)T", "L$1"); var c = n.startsWith("[") ? n : n.substring(1, n.length() - 1); if (c.startsWith("[") || c.equals(World.STRING) || World.BOXES.contains(c)) return c;
+		if (v instanceof Class<?>) return "java/lang/Class"; var n = v.getClass().descriptorString().replaceAll("Ltjdk/((?:\\w+/)*)T", "L$1");
+		var c = n.startsWith("[") ? n : n.substring(1, n.length() - 1); if (c.startsWith("[") || c.equals(World.STRING) || World.BOXES.contains(c)) return c;
 		for (var k = c; k != null; k = w.superOf(k)) if (w.get(k) == null || !w.user.contains(k) && !w.ours.contains(k) && !Set.of(World.OBJECT, World.RECORD).contains(k) || w.supers(k).contains(World.THROWABLE)) throw new Refusal(Rule.START, what, "it holds an object of " + World.dotted(k));
 		return c;
 	}
@@ -56,7 +57,8 @@ final class Image {
 
 	/** The boxes of small numbers, which Java promises to be one object each. */
 	private String small(Object v, String c) {
-		if (!World.BOXES.contains(c) || v instanceof Float || v instanceof Double) return null; if (v instanceof Boolean b) return small(c, b ? 1 : 0); var n = v instanceof Character ch ? ch : ((Number) v).longValue();
+		if (!World.BOXES.contains(c) || v instanceof Float || v instanceof Double) return null; if (v instanceof Boolean b) return small(c, b ? 1 : 0);
+		var n = v instanceof Character ch ? ch : ((Number) v).longValue();
 		var i = v instanceof Character ? n : n + 128; return i < 0 || i >= count(c) ? null : small(c, (int) i);
 	}
 	private String small(String c, int i) { return "getelementptr (i8, ptr " + table(c) + ", i64 " + (long) i * layout.size(c) + ")"; }
@@ -65,7 +67,8 @@ final class Image {
 	String table(String c) {
 		w.make(c); var n = "@\"" + c + "#small\""; var p = layout.place(c, "value"); var first = count(c) == 256 ? -128 : 0; var size = layout.size(c);
 		data.globals.put(n, "internal constant " + Data.text(IntStream.range(0, count(c)).boxed().flatMap(i -> {
-			var r = new ArrayList<>(List.of(new Part("i32", w.id(c)))); if (p.at() > 4) r.add(Data.gap(p.at() - 4)); r.add(new Part(p.type().ll, i + first)); if (size > p.at() + p.size()) r.add(Data.gap(size - p.at() - p.size())); return r.stream();
+			var r = new ArrayList<>(List.of(new Part("i32", w.id(c)))); if (p.at() > 4) r.add(Data.gap(p.at() - 4)); r.add(new Part(p.type().ll, i + first));
+			if (size > p.at() + p.size()) r.add(Data.gap(size - p.at() - p.size())); return r.stream();
 		}).toList())); return n;
 	}
 	/** What stands for a class in the program: its names. */

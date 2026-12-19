@@ -74,49 +74,56 @@ public final class TArrays {
 	public static void sort(byte[] a) { sort(a, 0, a.length); }
 	/** A heap sort: no more room, and equal numbers cannot be told apart. */
 	public static void sort(byte[] a, int from, int to) {
-		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n); for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
+		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n);
+		for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
 	}
 	private static void down(byte[] a, int from, int i, int n) { for (int c; (c = 2 * i + 1) < n; i = c) { if (c + 1 < n && a[from + c] < a[from + c + 1]) c++; if (!(a[from + i] < a[from + c])) return; var v = a[from + i]; a[from + i] = a[from + c]; a[from + c] = v; } }
 	public static int binarySearch(byte[] a, byte key) { int low = 0, high = a.length - 1; while (low <= high) { var m = low + high >>> 1; var d = Byte.compare(a[m], key); if (d < 0) low = m + 1; else if (d > 0) high = m - 1; else return m; } return -(low + 1); }
 	public static void sort(short[] a) { sort(a, 0, a.length); }
 	/** A heap sort: no more room, and equal numbers cannot be told apart. */
 	public static void sort(short[] a, int from, int to) {
-		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n); for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
+		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n);
+		for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
 	}
 	private static void down(short[] a, int from, int i, int n) { for (int c; (c = 2 * i + 1) < n; i = c) { if (c + 1 < n && a[from + c] < a[from + c + 1]) c++; if (!(a[from + i] < a[from + c])) return; var v = a[from + i]; a[from + i] = a[from + c]; a[from + c] = v; } }
 	public static int binarySearch(short[] a, short key) { int low = 0, high = a.length - 1; while (low <= high) { var m = low + high >>> 1; var d = Short.compare(a[m], key); if (d < 0) low = m + 1; else if (d > 0) high = m - 1; else return m; } return -(low + 1); }
 	public static void sort(char[] a) { sort(a, 0, a.length); }
 	/** A heap sort: no more room, and equal numbers cannot be told apart. */
 	public static void sort(char[] a, int from, int to) {
-		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n); for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
+		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n);
+		for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
 	}
 	private static void down(char[] a, int from, int i, int n) { for (int c; (c = 2 * i + 1) < n; i = c) { if (c + 1 < n && a[from + c] < a[from + c + 1]) c++; if (!(a[from + i] < a[from + c])) return; var v = a[from + i]; a[from + i] = a[from + c]; a[from + c] = v; } }
 	public static int binarySearch(char[] a, char key) { int low = 0, high = a.length - 1; while (low <= high) { var m = low + high >>> 1; var d = Character.compare(a[m], key); if (d < 0) low = m + 1; else if (d > 0) high = m - 1; else return m; } return -(low + 1); }
 	public static void sort(int[] a) { sort(a, 0, a.length); }
 	/** A heap sort: no more room, and equal numbers cannot be told apart. */
 	public static void sort(int[] a, int from, int to) {
-		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n); for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
+		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n);
+		for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
 	}
 	private static void down(int[] a, int from, int i, int n) { for (int c; (c = 2 * i + 1) < n; i = c) { if (c + 1 < n && a[from + c] < a[from + c + 1]) c++; if (!(a[from + i] < a[from + c])) return; var v = a[from + i]; a[from + i] = a[from + c]; a[from + c] = v; } }
 	public static int binarySearch(int[] a, int key) { int low = 0, high = a.length - 1; while (low <= high) { var m = low + high >>> 1; var d = Integer.compare(a[m], key); if (d < 0) low = m + 1; else if (d > 0) high = m - 1; else return m; } return -(low + 1); }
 	public static void sort(long[] a) { sort(a, 0, a.length); }
 	/** A heap sort: no more room, and equal numbers cannot be told apart. */
 	public static void sort(long[] a, int from, int to) {
-		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n); for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
+		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n);
+		for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
 	}
 	private static void down(long[] a, int from, int i, int n) { for (int c; (c = 2 * i + 1) < n; i = c) { if (c + 1 < n && a[from + c] < a[from + c + 1]) c++; if (!(a[from + i] < a[from + c])) return; var v = a[from + i]; a[from + i] = a[from + c]; a[from + c] = v; } }
 	public static int binarySearch(long[] a, long key) { int low = 0, high = a.length - 1; while (low <= high) { var m = low + high >>> 1; var d = Long.compare(a[m], key); if (d < 0) low = m + 1; else if (d > 0) high = m - 1; else return m; } return -(low + 1); }
 	public static void sort(float[] a) { sort(a, 0, a.length); }
 	/** A heap sort: no more room, and equal numbers cannot be told apart. */
 	public static void sort(float[] a, int from, int to) {
-		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n); for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
+		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n);
+		for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
 	}
 	private static void down(float[] a, int from, int i, int n) { for (int c; (c = 2 * i + 1) < n; i = c) { if (c + 1 < n && Float.compare(a[from + c], a[from + c + 1]) < 0) c++; if (!(Float.compare(a[from + i], a[from + c]) < 0)) return; var v = a[from + i]; a[from + i] = a[from + c]; a[from + c] = v; } }
 	public static int binarySearch(float[] a, float key) { int low = 0, high = a.length - 1; while (low <= high) { var m = low + high >>> 1; var d = Float.compare(a[m], key); if (d < 0) low = m + 1; else if (d > 0) high = m - 1; else return m; } return -(low + 1); }
 	public static void sort(double[] a) { sort(a, 0, a.length); }
 	/** A heap sort: no more room, and equal numbers cannot be told apart. */
 	public static void sort(double[] a, int from, int to) {
-		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n); for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
+		range(a.length, from, to); var n = to - from; for (int i = n / 2 - 1; i >= 0; i--) down(a, from, i, n);
+		for (int i = n - 1; i > 0; i--) { var v = a[from]; a[from] = a[from + i]; a[from + i] = v; down(a, from, 0, i); }
 	}
 	private static void down(double[] a, int from, int i, int n) { for (int c; (c = 2 * i + 1) < n; i = c) { if (c + 1 < n && Double.compare(a[from + c], a[from + c + 1]) < 0) c++; if (!(Double.compare(a[from + i], a[from + c]) < 0)) return; var v = a[from + i]; a[from + i] = a[from + c]; a[from + c] = v; } }
 	public static int binarySearch(double[] a, double key) { int low = 0, high = a.length - 1; while (low <= high) { var m = low + high >>> 1; var d = Double.compare(a[m], key); if (d < 0) low = m + 1; else if (d > 0) high = m - 1; else return m; } return -(low + 1); }

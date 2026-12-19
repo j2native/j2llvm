@@ -25,12 +25,12 @@ Switches.java|let("mul i32 " + r + ", 31")|let("mul i32 " + r + ", 33")|record h
 Build.java|case "z" -> "optsize minsize"|case "z" -> ""|-O z is not a level of its own
 Data.java|e.ordinal()));|0));|every constant is the first
 Layout.java|.max(r, (end|.min(r, (end|room for the largest object
-Compiler.java|"zext " : "sext ") + s + " %p"|"sext " : "sext ") + s + " %p"|a char from C
-Calls.java|"max", "smax"|"max", "umax"|Math.max
-Calls.java|"min", "minimum"|"min", "maximum"|Math.min of floats
+Doors.java|"zext " : "sext ") + s + " %p"|"sext " : "sext ") + s + " %p"|a char from C
+Builtins.java|"max", "smax"|"max", "umax"|Math.max
+Builtins.java|"min", "minimum"|"min", "maximum"|Math.min of floats
 Statics.java|bad.put(c, why);|bad.put(c, "");|start-up code that fails or has effects
 Emit.java|if (a == Kind.POINTER && b != a)|if (false)|an Address taken for an object
-Compiler.java|callbacks.put(t.key(), t); need(t, by);|callbacks.putIfAbsent("", t); need(t, by);|a method that C calls back gets no function of its own
+Doors.java|callbacks.put(t.key(), t); c.need(t, by);|callbacks.putIfAbsent("", t); c.need(t, by);|a method that C calls back gets no function of its own
 Data.java|return s == s.intern() ?|return true ?|a string made while compiling is taken for a literal
 ../tjdk/java/lang/TTables.java|% step == 0|% step >= 0|runs of letters that change case
 ../tjdk/java/lang/TString.java|if (a == null ¦¦ b == null) return false;||a null string in a record
@@ -39,7 +39,7 @@ Data.java|return s == s.intern() ?|return true ?|a string made while compiling i
 rt/Remainder.java|ea > 0 ?|ea >= 0 ?|a remainder that is very small
 rt/Memory.java|i = n;|i = n - 1;|memmove loses a byte
 Heaped.java|a.t().can.forEach(x -> c.flows.add(x + STORED, Set.of("yes")));||heap: an array that is written counts as fixed data
-Heaped.java|if (k == TypeKind.REFERENCE) fitting(a, v); ln(|ln(|heap: an object of the wrong class in an array
+Heaped.java|if (k == TypeKind.REFERENCE) fitting(a, v);||heap: an object of the wrong class in an array
 Heaped.java|void sure(Val o) { if (!o.t().fresh|void sure(Val o) { if (false|heap: reading through null is not noticed
 Heaped.java|if (up != null) begin(up);||heap: a class starts before its parent
 Heaped.java|ln("store i8 1, ptr " + flag); if (up|if (up|heap: start-up code runs at every use
@@ -47,14 +47,14 @@ Heaped.java|case "i8" -> 0; case "i16" -> 1;|case "i8" -> 0; case "i16" -> 0;|he
 Raising.java|rest = new TreeSet<>(rest); rest.removeAll(taken);|rest = taken;|heap: what a handler did not take goes on as something else
 Raising.java|if (!around.isEmpty() ¦¦ heard())|if (!around.isEmpty())|heap: a caller further up does not hear of an exception
 Fn.java|inside.removeIf(h -> h.tryEnd().equals(t.label()));||heap: a handler also takes what happens after its try
-Fn.java|c.flows.add(place(l, "l" + k), now.can);|c.flows.add(place(l, "l" + k), Set.of());|heap: the classes of a variable in a handler
-Fn.java|if (w.heap && c.entered(m) && c.late(m.owner())) begun(m.owner());||heap: C calls a class that has not started
+Frames.java|c.flows.add(place(l, "l" + k), now.can);|c.flows.add(place(l, "l" + k), Set.of());|heap: the classes of a variable in a handler
+Fn.java|if (w.heap && c.doors.entered(m) && c.late(m.owner())) begun(m.owner());||heap: C calls a class that has not started
 Statics.java|{ alone(f); if|{ if|heap: start-up code that uses what another class changes
 Image.java|still ? "internal constant " : "internal global "|true ? "internal constant " : "internal global "|heap: an object made while compiling cannot change
 Image.java|var known = names.get(v); if (known != null) return known;|if (false) return null;|heap: one object made while compiling becomes two
 Layout.java|int size(String c) { return (end(of(c)) + 7) / 8 * 8; }|int size(String c) { return (end(of(c)) + 3) / 8 * 8; }|heap: an object is four bytes too small
 Switches.java|ln("store i32 -1, ptr " + r);|ln("store i32 0, ptr " + r);|heap: null in a pattern switch
-Switches.java|mark("H" + n); if (t.can.isEmpty())|mark("H" + n); if (true)|heap: the hash of an object in a record
+Switches.java|virtual(World.OBJECT, "hashCode", MethodTypeDesc.of(ConstantDescs.CD_int), o);|push(Ty.I32, "1");|heap: the hash of an object in a record
 Values.java|if (can.size() == t.can.size()) {|if (true) {|heap: a wrong cast goes through
 rt/Heap.java|+ 7 & ~7L); a.putInt|& ~7L); a.putInt|heap: an array runs into the next object
 rt/Heap.java|if (n < 0) throw new NegativeArraySizeException(String.valueOf(n));||heap: an array of less than nothing

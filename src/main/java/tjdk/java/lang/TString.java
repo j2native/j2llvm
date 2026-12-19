@@ -89,7 +89,8 @@ public final class TString implements Comparable<String>, CharSequence {
 	public String trim() { int i = 0, n = length(); while (i < n && at(me(), i) <= ' ') i++; while (i < n && at(me(), n - 1) <= ' ') n--; return substring(i, n); }
 	public String concat(String s) { if (s.isEmpty()) return me(); var r = text(length() + s.length()); copy(me(), 0, r, 0, length()); copy(s, 0, r, length(), s.length()); return r; }
 	public String repeat(int n) {
-		if (n < 0) throw new IllegalArgumentException("count is negative: " + n); if (n == 1) return me(); var k = length(); if (k == 0 || n == 0) return ""; if (n > Integer.MAX_VALUE / k) throw new OutOfMemoryError("Required length exceeds implementation limit");
+		if (n < 0) throw new IllegalArgumentException("count is negative: " + n); if (n == 1) return me(); var k = length(); if (k == 0 || n == 0) return "";
+		if (n > Integer.MAX_VALUE / k) throw new OutOfMemoryError("Required length exceeds implementation limit");
 		var r = text(k * n); for (int i = 0; i < n; i++) copy(me(), 0, r, i * k, k); return r;
 	}
 	public String replace(CharSequence what, CharSequence with) { return TTexts.replace(me(), what.toString(), with.toString()); }
@@ -99,7 +100,8 @@ public final class TString implements Comparable<String>, CharSequence {
 	public String[] split(String by, int limit) { return TTexts.split(me(), by, limit); }
 	public char[] toCharArray() { var r = new char[length()]; getChars(0, r.length, r, 0); return r; }
 	public void getChars(int from, int to, char[] into, int at) {
-		inside(from, to, length()); if (at < 0 || at > into.length - (to - from)) throw new StringIndexOutOfBoundsException("Range [" + at + ", " + at + " + " + (to - from) + ") out of bounds for length " + into.length);
+		inside(from, to, length());
+		if (at < 0 || at > into.length - (to - from)) throw new StringIndexOutOfBoundsException("Range [" + at + ", " + at + " + " + (to - from) + ") out of bounds for length " + into.length);
 		j2n.Address.moveMemoryBlock(address(this).add(8 + from * 2L), address(into).add(8 + at * 2L), (to - from) * 2);
 	}
 	public String intern() { throw new UnsupportedOperationException("String.intern"); }

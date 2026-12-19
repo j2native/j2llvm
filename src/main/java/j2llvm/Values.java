@@ -57,9 +57,12 @@ abstract class Values extends Heaped {
 	}
 	private void onHeap(Opcode op, String owner, String name, ClassDesc type) {
 		if (op == Opcode.GETSTATIC || op == Opcode.PUTSTATIC) { fixed(op, owner, name, type); return; }
-		var v = op == Opcode.PUTFIELD ? pop() : null; var o = pop(); if (w.kind(o.t()) == Kind.NULL) { if (v == null) never(o, type.isPrimitive() ? c.layout.of(type, "") : null); else sure(o); return; }
-		var p = c.layout.place(owner, name); if (p == null) throw new Refusal(Rule.TJDK, World.dotted(owner) + "." + name); sure(o); var place = at(o.v(), p.at()); if (v == null) { push(p.type(), let("load " + p.type().ll + ", ptr " + place)); return; }
-		if (v.t().cls != null) { fits(v.t(), World.name(type), "field " + name); flows(c.layout.holder(owner, name) + "." + name, v.t()); } ln("store " + p.type().ll + " " + v.v() + ", ptr " + place);
+		var v = op == Opcode.PUTFIELD ? pop() : null; var o = pop();
+		if (w.kind(o.t()) == Kind.NULL) { if (v == null) never(o, type.isPrimitive() ? c.layout.of(type, "") : null); else sure(o); return; }
+		var p = c.layout.place(owner, name); if (p == null) throw new Refusal(Rule.TJDK, World.dotted(owner) + "." + name); sure(o); var place = at(o.v(), p.at());
+		if (v == null) { push(p.type(), let("load " + p.type().ll + ", ptr " + place)); return; }
+		if (v.t().cls != null) { fits(v.t(), World.name(type), "field " + name); flows(c.layout.holder(owner, name) + "." + name, v.t()); }
+		ln("store " + p.type().ll + " " + v.v() + ", ptr " + place);
 	}
 	private boolean isFinal(String c, String field) {
 		for (var k = c; k != null; k = w.superOf(k)) for (var f : w.fields(k).toList()) if (f.fieldName().equalsString(field)) return f.flags().has(AccessFlag.FINAL);
@@ -110,8 +113,10 @@ abstract class Values extends Heaped {
 	void cast(String to) {
 		var t = stack.getLast(); var k = w.kind(t); var b = w.kind(to);
 		if (k == Kind.OBJECT && b == k) {
-			var can = t.can.stream().filter(x -> w.supers(x).contains(to)).collect(Collectors.toCollection(TreeSet::new)); if (can.size() == t.can.size()) { stack.set(stack.size() - 1, t.as(to, t.can)); return; }
-			var v = pop(); need(let("or i1 " + let("icmp eq ptr " + v.v() + ", null") + ", " + some(v, to)), "java.lang.ClassCastException: not a " + World.dotted(to)); push(t.as(to, can), v.v()); return;
+			var can = t.can.stream().filter(x -> w.supers(x).contains(to)).collect(Collectors.toCollection(TreeSet::new));
+			if (can.size() == t.can.size()) { stack.set(stack.size() - 1, t.as(to, t.can)); return; }
+			var v = pop(); need(let("or i1 " + let("icmp eq ptr " + v.v() + ", null") + ", " + some(v, to)), "java.lang.ClassCastException: not a " + World.dotted(to));
+			push(t.as(to, can), v.v()); return;
 		}
 		if (k != Kind.VALUE || b != Kind.VALUE) { if (k != Kind.NULL && k != b) fits(t, to, "cast to " + World.dotted(to)); return; }
 		if (w.supers(t.cls).contains(to)) return;

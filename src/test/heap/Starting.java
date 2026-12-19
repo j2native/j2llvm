@@ -11,6 +11,8 @@ class Starting {
 	record Point(int x, int y) { static final Point ZERO = new Point(0, 0); static int asked; Point { asked++; } }
 	interface Constants { int SIZE = Integer.parseInt("42"); String NAME = "n".repeat(3); }
 
+	static class Base { static final int B = Log.next("B"); } static class Derived extends Base { static final int D = Log.next("D"); static int own() { return D; } } static class Log { static String all = ""; static int next(String s) { all += s; return all.length(); } }
+	@Export(name = "parents_first") static int parents(int n) { return Derived.own() * 1000 + Log.all.hashCode() + Base.B; }
 	@Export(name = "changing") static long changing(int n) { count += n; total = total * 31 + count; last = last.length() > 20 ? "short" : last + n % 10; part *= 1.5; on = !on; any = on ? last : (Object) count; table[count & 1]++; return total + last.hashCode() + Double.doubleToLongBits(part) + (on ? 1 : 2) + any.hashCode() + table[0] * 3L + table[1]; }
 	@Export(name = "in_order") static int order(int n) { var r = 0; if (n > 10) r += First.twice(); if (n < -10) r += new Second().v; r += First.N; return r * 1000 + Order.LOG.toString().hashCode(); }
 	@Export(name = "list_kept") static int list(int n) { if (SEEN.size() > 20) SEEN.clear(); SEEN.add("v" + n); return SEEN.hashCode() + SEEN.size(); }
