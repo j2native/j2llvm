@@ -2,7 +2,7 @@
 
 # j2llvm
 
-Java class files to small native libraries and programs, through LLVM loaded in the JVM. No C compiler, no garbage collector, no runtime: what comes out is the code you wrote, and nothing beside it.
+Java class files to small native libraries and programs, through LLVM loaded in the JVM. No C compiler, no garbage collector, no runtime: what comes out is the code you wrote, and the library code it uses.
 
 Part of [j2native](https://github.com/j2native), beside [j2asm](https://github.com/j2native/j2asm).
 
@@ -33,9 +33,9 @@ java -jar j2llvm-all.jar classes -o shapes.dll
 
 The library is 2,560 bytes. The loop makes an object on every turn, and the objects are nowhere to be found in the machine code: LLVM keeps them in registers, and here even works on several turns at once.
 
-**State:** stage 1 of 3, an experiment that works. It compiles arithmetic, native memory and objects without a heap. It does not compile strings, collections or run-time arrays yet, and says so instead of guessing. Windows x64 is where it runs and is tested; see [Not there yet](#not-there-yet).
+**State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. Windows x64 is where it runs and is tested; see [Not there yet](#not-there-yet).
 
-- [Goals](#goals) · [The short answer: against C and Rust](#the-short-answer-against-c-and-rust) · [Objects without a heap](#objects-without-a-heap) · [The experiments](#the-experiments) · [C, Rust and this, side by side](#c-rust-and-this-side-by-side) · [What the experiments caught](#what-the-experiments-caught) · [Not there yet](#not-there-yet) · [Use it](#use-it) · [How it works](#how-it-works)
+- [Goals](#goals) · [The short answer: against C and Rust](#the-short-answer-against-c-and-rust) · [Objects without a heap](#objects-without-a-heap) · [With a heap](#with-a-heap) · [The experiments](#the-experiments) · [C, Rust and this, side by side](#c-rust-and-this-side-by-side) · [What the experiments caught](#what-the-experiments-caught) · [Not there yet](#not-there-yet) · [Use it](#use-it) · [How it works](#how-it-works)
 
 ## Goals
 
@@ -84,11 +84,33 @@ Counter.java:11: [V3-shared] 'Counter' can change after it is made, and here a s
     Instead: Make it a record and build a new one for each change, or keep it in one local variable and pass it to methods, which is allowed.
 ```
 
-**Refused,** each with its own message: arrays made at run time, strings as values, collections and other library code, `null` for an object, `==` between objects, a changing object under two names, a structure that contains itself, changing static fields, and `catch`. An exception stops the program with its class, its message and its line, as in `Engine.java:52: java.lang.ArithmeticException: / by zero`.
+**Strings** that stand in the program are fixed data: they can be kept, passed, compared, switched on, and read with `length`, `charAt`, `indexOf`, `startsWith`, `equalsIgnoreCase` and their like. Making a new one needs a heap.
+
+**Refused,** each with its own message: arrays made at run time, new strings, collections and other library code, `null` for an object, `==` between objects, a changing object under two names, a structure that contains itself, changing static fields, and `catch`. An exception stops the program with its class, its message and its line, as in `Engine.java:52: java.lang.ArithmeticException: / by zero`.
 
 **`static final` values** are computed once, when the program is compiled, by running the class's own start-up code on the JVM. Start-up code that could give another result on another day (the clock, files, random numbers) is refused.
 
 **Arithmetic is exactly Java's.** Integers wrap, shifts mask their count, division by zero stops, and `float` and `double` round after every operation. C compilers may fuse `a * b + c` into one operation with one rounding; in Java that is written `Math.fma`, and then it is one instruction here too (`--cpu x86-64-v3` or later).
+
+## With a heap
+
+```
+java -jar j2llvm-all.jar classes -o tool.exe --main my.Tool -O z
+```
+
+With `--heap`, or `--main` for a program with a `main(String[])`, an object is a pointer, as on the JVM: `null`, `==`, lists and trees, two names for one object that changes, arrays of every type with Java's checks, static fields that change, `catch` and `finally`, lambdas, records with `toString`, strings and `StringBuilder`. Nothing is freed before the program ends, so this is for tools that run and end, not for servers. There is one thread.
+
+- **The library is small and its own: `tjdk`.** `String`, `StringBuilder`, the number classes, `Throwable`, `System.out`, `ArrayList`, `HashMap`, `LinkedHashMap`, the sets, `Arrays`, `Collections`, `List.of`, `Comparator`. The collections started from [TeaVM](https://teavm.org)'s. They behave as the JDK's do, down to the order of a `HashMap` and the words of an exception. Streams, files, threads, `String.format` and dates are not there, and are refused at the line that asks for them.
+- **Only what is used is in the program.** The compiler follows which classes really reach each place, so `list.get(0).toString()` can only go to classes that were put into a list.
+- **An exception is a second result** of the methods it can pass through. A method that is never called from inside a `try` has none, and costs nothing.
+- **Start-up code** (`static { }`) runs while compiling when it does nothing but work out values, and what it made becomes fixed data; otherwise it runs at the first use, as on the JVM.
+
+| the same source, as a Windows program | j2llvm | TeaVM's C, then clang `-Oz -flto` |
+|---|---|---|
+| a `HashMap`, an `ArrayList` and a `StringBuilder`, 1,000 entries | **11,776 bytes** | 50,176 |
+| [jr](https://github.com/jarrunner/jr) 1.9.0, a launcher for Java apps: 117 files, 10,965 lines, unchanged | **281,600 bytes** | 678,400 |
+
+Both exes of jr have the same icon, manifest and version text. They were compared in 1,040 launches with random settings, command lines and sets of installed Javas, and with jr's own tests for downloads and updates: the same bytes every time.
 
 ## The experiments
 
@@ -155,8 +177,9 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 
 - Arithmetic: 200 programs, 240,000 calls, no difference. Every operator, conversion and comparison also runs over all pairs of some twenty extreme numbers (`MIN_VALUE`, `-0.0`, the smallest subnormal, infinities, NaN).
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
-- One program for each feature (11), one for C functions called by their address, one for each kind of refusal (16, with the exact line and rule), and 16 programs that must stop with Java's exception at Java's line.
-- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 27 faults in the compiler, one at a time. All 27 are noticed. In the first version of the tests it was 12 of 19, see below.
+- Programs with a heap: 70 programs, 58,800 calls, no difference. Objects that change under several names, `null`, arrays, lists, maps, strings, static fields, and exceptions of every kind, thrown and caught.
+- One program for each feature (12, and 5 more that need a heap; the 12 run in both modes), one for C functions called by their address, one for each kind of refusal (18, with the exact line and rule), and 19 programs that must stop with Java's exception at Java's line.
+- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants faults in the compiler and in `tjdk`, one at a time, and the tests have to notice. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
 
@@ -173,13 +196,13 @@ The Linux x64 library, built on Windows from the same class files, gives the sam
 | division by zero | undefined | stops | stops, with the line |
 | `a * b + c` on floats | may be fused | never fused | never fused; `Math.fma` |
 | types with cases | union and tag, by hand | `enum` and `match`, checked complete | sealed types and pattern switch, checked complete |
-| memory of objects | by hand | ownership and borrowing, checked | values only; no pointer to an object exists |
+| memory of objects | by hand | ownership and borrowing, checked | values; or a heap that is never freed |
 | native memory, arrays | unchecked | slices checked, raw pointers unchecked | `Address` is unchecked, like a C pointer; tables are checked |
 | data races | possible | refused by the compiler | possible through `Address` |
-| heap, strings, collections | yes | yes | not yet |
+| heap, strings, collections | yes | yes | yes, without freeing |
 | debugging | native debugger | native debugger | any Java debugger, on the JVM, with the same class files |
 
-Plainly: **Rust gives more.** It has a heap, a library, safe slices and a compiler that refuses data races. What this offers is that it is Java: the language, the IDE, the tests and the debugger you already have, and the same code on both sides of a program whose other half runs on the JVM.
+Plainly: **Rust gives more.** It frees memory, has a real library, safe slices and a compiler that refuses data races. What this offers is that it is Java: the language, the IDE, the tests and the debugger you already have, and the same code on both sides of a program whose other half runs on the JVM.
 
 ## What the experiments caught
 
@@ -191,10 +214,13 @@ Plainly: **Rust gives more.** It has a heap, a library, safe slices and a compil
 
 ## Not there yet
 
-- **A heap:** arrays, strings, collections and objects with an identity. Planned as a region that is freed as a whole, not as a collector.
-- **`catch`,** changing static fields, threads and atomics, C functions that call back into Java.
+- **Freeing memory.** Regions that are freed as a whole are next, when a program needs them. A collector is not planned here, but the objects leave room for one.
+- **Threads and atomics.**
+- **The rest of the library:** streams, files, `String.format`, regular expressions, dates.
+- **A stack trace:** an exception knows the one line where it was made, and that may be a line of the library. An implicit `NullPointerException` has no message, and a `ClassCastException` a shorter one than on the JVM. Running out of memory ends the program and cannot be caught.
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
+- **`main(String[])`** gets its command line on Windows only so far.
 - **Hosts:** the compiler itself runs on Windows x64 only. ARM64 output has never been run. No macOS.
 - **No Maven plugin and no release** yet.
 
@@ -213,10 +239,10 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 
 - `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
 - `@Import(name = "x")` calls a C function. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
-- A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException.
+- A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException. The other way round, `Function.get(MyFn.class, MyClass.class, "method")` is a static Java method as a C function, for C code that calls back.
 - **On the JVM** the same classes run without an agent: `Address` is written on the Foreign Function and Memory API. A program that calls C functions (`@Import`, `Function`) is started with `-Djava.system.class.loader=j2n.Loader`, which gives those methods a body while their classes are loaded. The library of a function is named with `@Import(module = "user32")` or `-Dj2n.libraries=user32;gdi32`.
 - An `Address` is a number, so `a == b` and `a == null` are refused; on the JVM they would ask about a Java object. Compare with `toLong()`. Sources with TeaVM's names keep TeaVM's meaning.
-- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--entry` makes a program instead of a library; `--keep` leaves LLVM's text and the assembly beside the result.
+- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--heap` chooses the heap; `--main` makes a program from a class with a `main`, `--entry` one that starts at an exported method; `--keep` leaves LLVM's text and the assembly beside the result.
 
 `mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
 
@@ -227,7 +253,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 3. **Write LLVM's text.** Locals, stack entries and objects all lie on the stack; LLVM's first pass turns them into registers, so no data-flow analysis is needed here.
 4. **LLVM**, loaded into the same JVM through FFM (bindings by jextract), optimises and writes the object file. **lld** links it.
 
-The compiler is about 2,100 lines of Java. Its runtime is Java too, compiled by itself and linked only when needed: the message of an exception, `%` on floats, and the memory functions that LLVM calls on its own.
+The compiler is about 2,700 lines of Java, `tjdk` another 1,500. The runtime is Java too, compiled by the compiler itself and linked only when needed: the heap, the message of an exception, `%` on floats, and the memory functions that LLVM calls on its own.
 
 ## Licence
 
