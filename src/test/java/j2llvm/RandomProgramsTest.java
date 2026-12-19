@@ -13,6 +13,8 @@ class RandomProgramsTest {
 	@Test void things() throws Throwable { run("T", seed -> new Things(seed).program("T" + seed, 14)); }
 	@Test void thingsOnTheHeap() throws Throwable { run("T", seed -> new Things(seed).program("T" + seed, 14), true); }
 
+	@Test void heaps() throws Throwable { run("H", seed -> new Heaps(seed).program("H" + seed, 14), true); }
+
 	static void run(String name, LongFunction<String> source) throws Throwable { run(name, source, false); }
 	static void run(String name, LongFunction<String> source, boolean heap) throws Throwable {
 		var bad = new ArrayList<String>(); long runs = 0; int refused = 0;

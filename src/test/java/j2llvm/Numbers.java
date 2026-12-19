@@ -26,8 +26,8 @@ class Numbers {
 	private void method(int i) {
 		vars = new ArrayList<>(); loops = 0; var types = new ArrayList<String>(); var sig = new StringJoiner(", "); var n = 1 + r.nextInt(5);
 		for (int k = 0; k < n; k++) { var t = type(); types.add(t); vars.add(new Var(t, "p" + k, true)); sig.add(t + " p" + k); }
-		var result = type(); out.append("\t@Export(name = \"f").append(i).append("\") static long f").append(i).append("(").append(sig).append(") {\n\t\tlong seen = 0;\n");
-		block(2, 3 + r.nextInt(6), "\t\t"); out.append("\t\treturn seen * 31 + h(").append(cast(result, 4)).append(");\n\t}\n"); made.add(new Sig("f" + i, "long", types));
+		var result = type(); out.append("\t@Export(name = \"f").append(i).append("\") static long f").append(i).append("(").append(sig).append(") {\n\t\tlong seen = 0;\n").append(start());
+		block(2, 3 + r.nextInt(6), "\t\t"); out.append("\t\treturn seen * 31 + h(").append(cast(result, 4)).append(");\n").append(finish()).append("\t}\n"); made.add(new Sig("f" + i, "long", types));
 	}
 	/** Folds a value that was just assigned into the result, so that nothing is computed without being looked at. */
 	void seen(String tab, String name) { out.append(tab).append("seen = seen * 31 + h(").append(name).append(");\n"); }
@@ -54,6 +54,9 @@ class Numbers {
 		}
 	}
 
+	/** What stands around the body of every method. */
+	String start() { return ""; }
+	String finish() { return ""; }
 	/** What a kind of program adds to the numbers: statements, and expressions. */
 	boolean more(int depth, String tab) { return false; }
 	String object(String t, int depth) { return null; }

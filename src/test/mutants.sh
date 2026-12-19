@@ -2,6 +2,7 @@
 # Do the tests notice a wrong compiler? Each line below breaks one thing in the sources; the tests must fail for every one.
 # A mutant that survives names a hole in the tests. Run from the project folder, with nothing uncommitted under src/main.
 # ONLY=<regular expression> takes the lines that match it.
+# TESTS=<as for -Dtest> runs only those, PROGRAMS=<number> is how many random programs of each kind (default 6).
 set -u
 mutants=$(cat <<'M'
 Arith.java|63 : 31|63 : 63|shift counts of int are not masked to 5 bits
@@ -37,6 +38,35 @@ Data.java|return s == s.intern() ?|return true ?|a string made while compiling i
 ../j2n/Names.java|if (tag == 5 ¦¦ tag == 6) i++;||a class with TeaVM's names that holds a long
 rt/Remainder.java|ea > 0 ?|ea >= 0 ?|a remainder that is very small
 rt/Memory.java|i = n;|i = n - 1;|memmove loses a byte
+Heaped.java|a.t().can.forEach(x -> c.flows.add(x + STORED, Set.of("yes")));||heap: an array that is written counts as fixed data
+Heaped.java|if (k == TypeKind.REFERENCE) fitting(a, v); ln(|ln(|heap: an object of the wrong class in an array
+Heaped.java|void sure(Val o) { if (!o.t().fresh|void sure(Val o) { if (false|heap: reading through null is not noticed
+Heaped.java|if (up != null) begin(up);||heap: a class starts before its parent
+Heaped.java|ln("store i8 1, ptr " + flag); if (up|if (up|heap: start-up code runs at every use
+Heaped.java|case "i8" -> 0; case "i16" -> 1;|case "i8" -> 0; case "i16" -> 0;|heap: room for an array of char
+Raising.java|rest = new TreeSet<>(rest); rest.removeAll(taken);|rest = taken;|heap: what a handler did not take goes on as something else
+Raising.java|if (!around.isEmpty() ¦¦ heard())|if (!around.isEmpty())|heap: a caller further up does not hear of an exception
+Fn.java|inside.removeIf(h -> h.tryEnd().equals(t.label()));||heap: a handler also takes what happens after its try
+Fn.java|c.flows.add(place(l, "l" + k), now.can);|c.flows.add(place(l, "l" + k), Set.of());|heap: the classes of a variable in a handler
+Fn.java|if (w.heap && c.entered(m) && c.late(m.owner())) begun(m.owner());||heap: C calls a class that has not started
+Statics.java|{ alone(f); if|{ if|heap: start-up code that uses what another class changes
+Image.java|still ? "internal constant " : "internal global "|true ? "internal constant " : "internal global "|heap: an object made while compiling cannot change
+Image.java|var known = names.get(v); if (known != null) return known;|if (false) return null;|heap: one object made while compiling becomes two
+Layout.java|int size(String c) { return (end(of(c)) + 7) / 8 * 8; }|int size(String c) { return (end(of(c)) + 3) / 8 * 8; }|heap: an object is four bytes too small
+Switches.java|ln("store i32 -1, ptr " + r);|ln("store i32 0, ptr " + r);|heap: null in a pattern switch
+Switches.java|mark("H" + n); if (t.can.isEmpty())|mark("H" + n); if (true)|heap: the hash of an object in a record
+Values.java|if (can.size() == t.can.size()) {|if (true) {|heap: a wrong cast goes through
+rt/Heap.java|+ 7 & ~7L); a.putInt|& ~7L); a.putInt|heap: an array runs into the next object
+rt/Heap.java|if (n < 0) throw new NegativeArraySizeException(String.valueOf(n));||heap: an array of less than nothing
+../tjdk/java/lang/TRaise.java|from > size - n ¦¦ to > room - n|from > size - n|heap: arraycopy past the end of the target
+../tjdk/java/util/THashMap.java|if (high == null) rows[e.hash & size - 1] = e; else high.next = e; high = e;|e.next = rows[e.hash & size - 1]; rows[e.hash & size - 1] = e;|tjdk: the order in a map that grew
+../tjdk/java/util/THashMap.java|if (changes != seen) throw|if (false) throw|tjdk: a map that changes under a walk
+../tjdk/java/util/TListSteps.java|last = -1; seen = list.modCount; }|last = -1; }|tjdk: a list after its iterator removed something
+../tjdk/java/util/TArrays.java|order(a[k - 1], v, by) > 0|order(a[k - 1], v, by) >= 0|tjdk: a sort that does not keep equals in order
+../tjdk/java/lang/TStringBuilder.java|TString.copy(room, i, room, i + k, n - i);||tjdk: insert overwrites
+../tjdk/java/lang/TLong.java|v < (limit + d) / radix|v < limit / radix|tjdk: a number one too large is read
+../tjdk/java/lang/TDecimals.java|near == 0 && (s & 1) == 0|near == 0|tjdk: a double half way between two decimals
+../tjdk/java/lang/TTexts.java|if (limit == 0) while|while|tjdk: split with a limit
 M
 )
 cp -r src/main target/main-before; survived=0
@@ -46,7 +76,7 @@ while IFS='|' read -r file from to what; do
 	f="src/main/java/j2llvm/$file"
 	FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$f"
 	if cmp -s "$f" "target/main-before/java/j2llvm/$file"; then echo "NOT APPLIED  $what"; continue; fi
-	if timeout 600 mvn -q -o test -Dprograms=6 -Dsurefire.skipAfterFailureCount=1 > target/mutant.log 2>&1; then echo "SURVIVED     $what"; survived=$((survived + 1)); elif grep -q 'COMPILATION ERROR' target/mutant.log; then echo "NOT JAVA     $what"; else echo "noticed      $what"; fi
+	if timeout 600 mvn -q -o test ${TESTS:+-Dtest="$TESTS"} -Dprograms=${PROGRAMS:-6} -Dsurefire.skipAfterFailureCount=1 > target/mutant.log 2>&1; then echo "SURVIVED     $what"; survived=$((survived + 1)); elif grep -q 'COMPILATION ERROR' target/mutant.log; then echo "NOT JAVA     $what"; else echo "noticed      $what"; fi
 	cp "target/main-before/java/j2llvm/$file" "$f"
 done <<< "$mutants"
 rm -rf target/main-before hs_err_pid*; echo "$survived survived"
