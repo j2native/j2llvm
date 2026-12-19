@@ -7,7 +7,9 @@ import java.lang.classfile.Attributes;
 final class Statics extends ClassLoader {
 	static final Set<String> SAME_EVERYWHERE = Set.of("java/lang/Object", "java/lang/Record", "java/lang/Enum", "java/lang/Math", "java/lang/StrictMath", "java/lang/Number", "java/lang/String", "java/lang/StringBuilder", "java/lang/CharSequence",
 		"java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean", "java/util/Objects", "java/util/Arrays", "java/util/List", "java/util/ArrayList", "java/util/BitSet", "java/math/BigInteger", "java/math/BigDecimal");
-	final World w; private final Set<String> seen = new HashSet<>(); private final Map<String, String> bad = new HashMap<>();          // for each class with start-up code: why it cannot be run here, or ""
+	final World w;
+	private final Set<String> seen = new HashSet<>();
+	private final Map<String, String> bad = new HashMap<>();          // for each class with start-up code: why it cannot be run here, or ""
 
 	Statics(World w) { super(ClassLoader.getPlatformClassLoader()); this.w = w; }
 
@@ -16,10 +18,16 @@ final class Statics extends ClassLoader {
 		try {
 			ready(c, name);
 			var f = (w.user.contains(c) ? loadClass(World.dotted(c)) : Class.forName(World.dotted(c))).getDeclaredField(field); f.setAccessible(true); return f.get(null);
-		} catch (ReflectiveOperationException | LinkageError | InaccessibleObjectException e) { throw new Refusal(Rule.START, name, "running its class here failed with " + (e.getCause() == null ? e : e.getCause())); }
+		} catch (ReflectiveOperationException | LinkageError | InaccessibleObjectException e) { throw new Refusal(Rule.START, name, "running its class here failed with " + (e.getCause() == null ? e : e.getCause()));
+		}
 	}
 	/** The constants of an enum, in order. */
-	Object[] constants(String c) { ready(c, World.dotted(c)); try { return loadClass(World.dotted(c)).getEnumConstants(); } catch (ClassNotFoundException | LinkageError e) { throw new Refusal(Rule.START, World.dotted(c), "running its class here failed with " + (e.getCause() == null ? e : e.getCause())); } }
+	Object[] constants(String c) {
+		ready(c, World.dotted(c));
+		try { return loadClass(World.dotted(c)).getEnumConstants(); } catch (ClassNotFoundException | LinkageError e) {
+			throw new Refusal(Rule.START, World.dotted(c), "running its class here failed with " + (e.getCause() == null ? e : e.getCause()));
+		}
+	}
 
 	@Override protected Class<?> findClass(String name) throws ClassNotFoundException {
 		var c = name.replace('.', '/'); if (!w.user.contains(c)) throw new ClassNotFoundException(name);
@@ -29,22 +37,33 @@ final class Statics extends ClassLoader {
 
 	/** The same class with each lambda replaced by the class that stands for it in the compiled program, so that both hold the same objects. */
 	private byte[] rewritten(String c, ClassModel m) {
-		var types = ClassHierarchyResolver.ofResourceParsing((ClassDesc d) -> { var b = w.bytes.get(World.name(d)); return b == null ? null : new ByteArrayInputStream(b); }).orElse(ClassHierarchyResolver.defaultResolver());
+		var types = ClassHierarchyResolver.ofResourceParsing((ClassDesc d) -> {
+			var b = w.bytes.get(World.name(d)); return b == null ? null : new ByteArrayInputStream(b);
+		}).orElse(ClassHierarchyResolver.defaultResolver());
 		var kept = kept(c);
-		var body = ClassTransform.transformingMethodBodies((b, e) -> { if (e instanceof InvokeDynamicInstruction d && Lambdas.is(d)) b.invokestatic(ClassDesc.ofInternalName(w.lambda(c, d, 0)), "make", d.typeSymbol()); else b.with(e); });
-		var nest = ClassTransform.dropping(e -> e instanceof NestMembersAttribute && !kept.isEmpty()).andThen(ClassTransform.endHandler(b -> { if (!kept.isEmpty()) b.with(NestMembersAttribute.ofSymbols(kept)); }));
+		var body = ClassTransform.transformingMethodBodies((b, e) -> {
+			if (e instanceof InvokeDynamicInstruction d && Lambdas.is(d)) b.invokestatic(ClassDesc.ofInternalName(w.lambda(c, d, 0)), "make", d.typeSymbol()); else b.with(e);
+		});
+		var nest = ClassTransform.dropping(e -> e instanceof NestMembersAttribute && !kept.isEmpty()).andThen(ClassTransform.endHandler(b -> {
+			if (!kept.isEmpty()) b.with(NestMembersAttribute.ofSymbols(kept));
+		}));
 		return ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(types)).transformClass(m, body.andThen(nest));
 	}
 	private List<String> lambdas(String c) {
 		var r = new ArrayList<String>(); int[] line = { 0 };
-		for (var m : w.classes.get(c).methods()) if (m.code().isPresent()) for (var e : m.code().get()) { if (e instanceof LineNumber l) line[0] = l.line(); if (e instanceof InvokeDynamicInstruction d && Lambdas.is(d)) r.add(w.lambda(c, d, line[0])); }
+		for (var m : w.classes.get(c).methods()) if (m.code().isPresent()) for (var e : m.code().get()) {
+			if (e instanceof LineNumber l) line[0] = l.line(); if (e instanceof InvokeDynamicInstruction d && Lambdas.is(d)) r.add(w.lambda(c, d, line[0]));
+		}
 		return r;
 	}
 	/** For the outermost class: everything inside it, the lambdas too, when there are any. */
 	private List<ClassDesc> kept(String c) {
 		if (!w.host(c).equals(c)) return List.of();
-		var made = List.copyOf(w.user).stream().filter(k -> w.host(k).equals(c)).flatMap(k -> lambdas(k).stream()).distinct().map(World::desc).toList(); if (made.isEmpty()) return made;
-		var all = new LinkedHashSet<>(made); w.classes.get(c).findAttribute(Attributes.nestMembers()).ifPresent(a -> a.nestMembers().forEach(k -> all.add(k.asSymbol()))); return List.copyOf(all);
+		var made = List.copyOf(w.user).stream().filter(k -> w.host(k).equals(c)).flatMap(k -> lambdas(k).stream()).distinct().map(World::desc).toList();
+		if (made.isEmpty()) return made;
+		var all = new LinkedHashSet<>(made);
+		w.classes.get(c).findAttribute(Attributes.nestMembers()).ifPresent(a -> a.nestMembers().forEach(k -> all.add(k.asSymbol())));
+		return List.copyOf(all);
 	}
 
 	/**
@@ -55,7 +74,9 @@ final class Statics extends ClassLoader {
 		if (!w.user.contains(c)) return; var why = bad.get(c);
 		if (why == null) {
 			why = ""; seen.clear();
-			if (w.supers(c).stream().filter(w.user::contains).anyMatch(this::starts)) try { pure(c, c); Class.forName(World.dotted(c), true, this); } catch (Impure e) { why = e.getMessage(); } catch (Throwable e) { why = "running its class here failed with " + (e.getCause() == null ? e : e.getCause()); }
+			if (w.supers(c).stream().filter(w.user::contains).anyMatch(this::starts)) try { pure(c, c); Class.forName(World.dotted(c), true, this); } catch (Impure e) { why = e.getMessage(); } catch (Throwable e) {
+				why = "running its class here failed with " + (e.getCause() == null ? e : e.getCause());
+			}
 			bad.put(c, why);
 		}
 		if (!why.isEmpty()) throw new Refusal(Rule.START, what, why);
@@ -63,7 +84,8 @@ final class Statics extends ClassLoader {
 	private boolean starts(String c) { return w.get(c).methods().stream().anyMatch(m -> m.methodName().equalsString("<clinit>")); }
 
 	private void pure(String field, String c) {
-		for (var k : w.supers(c)) if (w.user.contains(k) && seen.add(k)) for (var m : w.get(k).methods()) if (m.methodName().equalsString("<clinit>")) pure(field, new Method(k, m));
+		for (var k : w.supers(c))
+			if (w.user.contains(k) && seen.add(k)) for (var m : w.get(k).methods()) if (m.methodName().equalsString("<clinit>")) pure(field, new Method(k, m));
 	}
 	private void pure(String field, Method m) {
 		if (m.is(AccessFlag.NATIVE)) throw new Impure("its start-up code calls the native method " + World.dotted(m.owner()) + "." + m.name());
@@ -71,9 +93,19 @@ final class Statics extends ClassLoader {
 		var line = 0;
 		for (var e : m.model().code().get()) switch (e) {
 			case LineNumber l -> line = l.line();
-			case InvokeInstruction i when w.user.contains(i.owner().asInternalName()) -> { var o = i.owner().asInternalName(); pure(field, o); for (var k : w.user.stream().toList()) if (w.supers(k).contains(o) || k.equals(o)) { var t = w.resolve(k, i.name().stringValue() + i.type().stringValue()); if (t != null && w.user.contains(t.owner())) pure(field, t); } }
-			case InvokeInstruction i -> { var o = i.owner().asInternalName(); var n = i.name().stringValue(); if (!same(o, n)) throw new Impure("its start-up code calls " + World.dotted(o) + "." + n); }
-			case InvokeDynamicInstruction d when Lambdas.is(d) -> { var t = w.resolve(w.lambda(m.owner(), d, line), d.name().stringValue() + ((MethodTypeDesc) d.bootstrapArgs().get(0)).descriptorString()); pure(field, t); }
+			case InvokeInstruction i when w.user.contains(i.owner().asInternalName()) -> {
+				var o = i.owner().asInternalName();
+				pure(field, o);
+				for (var k : w.user.stream().toList()) if (w.supers(k).contains(o) || k.equals(o)) {
+					var t = w.resolve(k, i.name().stringValue() + i.type().stringValue()); if (t != null && w.user.contains(t.owner())) pure(field, t);
+				}
+			}
+			case InvokeInstruction i -> {
+				var o = i.owner().asInternalName(); var n = i.name().stringValue(); if (!same(o, n)) throw new Impure("its start-up code calls " + World.dotted(o) + "." + n);
+			}
+			case InvokeDynamicInstruction d when Lambdas.is(d) -> {
+				var t = w.resolve(w.lambda(m.owner(), d, line), d.name().stringValue() + ((MethodTypeDesc) d.bootstrapArgs().get(0)).descriptorString()); pure(field, t);
+			}
 			case FieldInstruction f when f.opcode() == Opcode.GETSTATIC && w.user.contains(f.owner().asInternalName()) -> pure(field, f.owner().asInternalName());
 			default -> { }
 		}

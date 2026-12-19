@@ -8,6 +8,8 @@ class Sealed {
 	static abstract sealed class Node permits Leaf, Pick { final int id; Node(int id) { this.id = id * 2; } abstract int eval(int x); int plus(int x) { return eval(x) + id; } }
 	static final class Leaf extends Node { final int v; Leaf(int id, int v) { super(id); this.v = v; } int eval(int x) { return v; } @Override int plus(int x) { return super.plus(x) * 2; } }
 	static final class Pick extends Node { final Leaf yes, no; Pick(Leaf yes, Leaf no) { super(yes.id + no.id); this.yes = yes; this.no = no; } int eval(int x) { return x > 0 ? yes.plus(x) : no.eval(x); } }
+	static final class Framed { final Rect r; final int size; final Circle inner; Framed(int a, int b) { r = new Rect(a, b); size = r.w() + r.h(); inner = new Circle(r.w() + size); } }
+	@Export(name = "constructor_reads_its_own_field") static int framed(int a, int b) { var f = new Framed(a, b); return f.size * 31 + f.inner.r(); }
 	interface Left { default int who() { return 1; } } interface Right extends Left { default int who() { return 2; } } record Both(int x) implements Left, Right { } record Own(int x) implements Right { public int who() { return 3 + Right.super.who(); } }
 
 	static Shape make(int a, int b) { return switch (Math.floorMod(a, 3)) { case 0 -> new Circle(b); case 1 -> new Rect(a, b); default -> new Group(new Circle(a), new Rect(b, a), a > b); }; }

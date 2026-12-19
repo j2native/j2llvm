@@ -31,6 +31,7 @@ class Lambdas {
 	@Export(name = "suppliers") static long supplier(int a) { Supplier<P> s = () -> P.of(a); return s.get().plus(s.get()).y(); }
 	@Export(name = "effects") static int effects(int a) { var r = 0; for (int i = 0; i < 5; i++) { int k = i; IntUnaryOperator f = x -> x * k + a; r += f.applyAsInt(i); } return r; }
 	@Export(name = "widened") static double widened(int a, byte b) { IntToDoubleFunction f = x -> x; ToDoubleFunction<Byte> g = x -> x; IntToLongFunction h = Lambdas::secret; return f.applyAsDouble(a) + g.applyAsDouble(b) + h.applyAsLong(a); }
+	@Export(name = "not_null") static int notNull(int a) { var p = java.util.Objects.requireNonNull(new P(a, 1), "text"); return java.util.Objects.requireNonNull(p, () -> "more").sum(2); }
 	static <T, R> R with(T t, Function<? super T, ? extends R> f) { return f.apply(t); }
 	@Export(name = "generic_method") static long generic(int a, long b) { return with(new P(a, b), p -> with(p.x(), x -> x * 2L) + with(p, P::y)); }
 }

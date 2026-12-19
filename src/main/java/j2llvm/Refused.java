@@ -6,5 +6,8 @@ import module java.base;
 public final class Refused extends RuntimeException {
 	public final List<Refusal> all;
 
-	Refused(List<Refusal> all) { super(all.stream().map(Refusal::toString).distinct().collect(Collectors.joining("\n"))); this.all = List.copyOf(all.stream().collect(Collectors.toMap(Refusal::toString, r -> r, (a, b) -> a, LinkedHashMap::new)).values()); }
+	Refused(List<Refusal> all) {
+		super(all.stream().map(Refusal::toString).distinct().collect(Collectors.joining("\n")));
+		this.all = List.copyOf(all.stream().collect(Collectors.toMap(Refusal::toString, r -> r, (a, b) -> a, LinkedHashMap::new)).values());
+	}
 }

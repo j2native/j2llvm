@@ -7,8 +7,15 @@ import module java.base;
  * into registers, so no data-flow analysis is needed here. An object on the stack is a pointer to its bytes, wherever they are.
  */
 abstract class Emit {
-	final Compiler c; final World w; final Method m; final StringBuilder body = new StringBuilder(); final Map<String, String> slots = new TreeMap<>(); final Map<String, Integer> blocks = new TreeMap<>();
-	final List<Ty> stack = new ArrayList<>(); final Map<Integer, Ty> locals = new TreeMap<>(); final Map<Integer, String> lent = new HashMap<>();   // lent: objects that stay in the caller's memory
+	final Compiler c;
+	final World w;
+	final Method m;
+	final StringBuilder body = new StringBuilder();
+	final Map<String, String> slots = new TreeMap<>();
+	final Map<String, Integer> blocks = new TreeMap<>();
+	final List<Ty> stack = new ArrayList<>();
+	final Map<Integer, Ty> locals = new TreeMap<>();
+	final Map<Integer, String> lent = new HashMap<>();   // lent: objects that stay in the caller's memory
 	int tmp, line; boolean open = true;
 
 	Emit(Compiler c, Method m) { this.c = c; this.w = c.w; this.m = m; }
@@ -24,7 +31,10 @@ abstract class Emit {
 	String fresh(int size) { return block("o" + tmp++, size); }
 	String at(String p, Object offset) { return let("getelementptr inbounds i8, ptr " + p + ", i64 " + offset); }
 	/** Source and target may be the same place, or one inside the other. */
-	void copy(String to, String from, int size) { c.declare("llvm.memmove.p0.p0.i64", "void", "ptr, ptr, i64, i1"); ln("call void @llvm.memmove.p0.p0.i64(ptr align 8 " + to + ", ptr align 4 " + from + ", i64 " + size + ", i1 false)"); }
+	void copy(String to, String from, int size) {
+		c.declare("llvm.memmove.p0.p0.i64", "void", "ptr, ptr, i64, i1");
+		ln("call void @llvm.memmove.p0.p0.i64(ptr align 8 " + to + ", ptr align 4 " + from + ", i64 " + size + ", i1 false)");
+	}
 
 	void push(Ty t, String v) { ln("store " + t.ll + " " + v + ", ptr " + slot("s" + stack.size(), t.ll)); stack.add(t); }
 	String top(int depth, Ty t) { return let("load " + t.ll + ", ptr " + slot("s" + depth, t.ll)); }
@@ -39,6 +49,9 @@ abstract class Emit {
 		if (ok.equals("true")) return;
 		var n = tmp++; ln("br i1 " + ok + ", label %K" + n + ", label %F" + n); mark("F" + n); stop(otherwise); mark("K" + n);
 	}
+
+	/** A table can be null, and LLVM may assume that nobody reads through null. */
+	void exists(String table) { need(let("icmp ne ptr " + table + ", null"), "java.lang.NullPointerException"); }
 
 	Refusal shared(Ty t, String how) {
 		var lambda = t.cls.contains("$L") ? t.cls : m.owner().contains("$L") ? m.owner() : null; if (lambda == null) return new Refusal(Rule.SHARED, w.title(t.cls), how);
@@ -67,7 +80,9 @@ abstract class Emit {
 
 	void load(int k) {
 		var t = locals.get(k);
-		switch (w.kind(t)) { case VALUE -> push(t, lent.getOrDefault(k, "%l" + k)); case THROWN -> push(t, "null"); default -> push(t, let("load ptr, ptr " + slot("l" + k, "ptr"))); }
+		switch (w.kind(t)) {
+			case VALUE -> push(t, lent.getOrDefault(k, "%l" + k)); case THROWN -> push(t, "null"); default -> push(t, let("load ptr, ptr " + slot("l" + k, "ptr")));
+		}
 	}
 	void store(int k) {
 		var v = pop(); var t = v.t();
@@ -93,6 +108,12 @@ abstract class Emit {
 	}
 	/** Before a jump: every object on the stack moves to the block of its depth, so that all ways into a label agree. */
 	void settle() {
-		for (int i = 0; i < stack.size(); i++) { var t = stack.get(i); if (!object(t) || t.site != 0 || changing(t)) continue; var b = block("b" + i, t.size); copy(b, top(i, t), t.size); replace(i, t.from(Ty.TEMP), b); }
+		for (int i = 0; i < stack.size(); i++) {
+			var t = stack.get(i);
+			if (!object(t) || t.site != 0 || changing(t)) continue;
+			var b = block("b" + i, t.size);
+			copy(b, top(i, t), t.size);
+			replace(i, t.from(Ty.TEMP), b);
+		}
 	}
 }

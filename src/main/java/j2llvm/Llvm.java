@@ -8,7 +8,9 @@ public final class Llvm {
 	private static Path loaded;
 
 	static synchronized void load(Path libLLVM) {
-		if (loaded != null) return; for (var first : List.of("libunwind.dll", "libc++.dll")) System.load(libLLVM.resolveSibling(first).toAbsolutePath().toString());          // Windows would look for them on the PATH, not beside LLVM
+		if (loaded != null) return;
+		for (var first : List.of("libunwind.dll", "libc++.dll"))
+			System.load(libLLVM.resolveSibling(first).toAbsolutePath().toString());          // Windows would look for them on the PATH, not beside LLVM
 		System.load(libLLVM.toAbsolutePath().toString()); loaded = libLLVM;
 		LLVMInitializeX86TargetInfo(); LLVMInitializeX86Target(); LLVMInitializeX86TargetMC(); LLVMInitializeX86AsmPrinter(); LLVMInitializeX86AsmParser();
 		LLVMInitializeAArch64TargetInfo(); LLVMInitializeAArch64Target(); LLVMInitializeAArch64TargetMC(); LLVMInitializeAArch64AsmPrinter(); LLVMInitializeAArch64AsmParser();
@@ -20,17 +22,33 @@ public final class Llvm {
 		try (var a = Arena.ofConfined()) {
 			var error = a.allocate(C_POINTER); var out = a.allocate(C_POINTER); var triple = a.allocateFrom(target.triple);
 			var context = LLVMContextCreate(); var ir = a.allocateFrom(text);
-			if (LLVMParseIRInContext(context, LLVMCreateMemoryBufferWithMemoryRangeCopy(ir, ir.byteSize() - 1, a.allocateFrom("program")), out, error) != 0) throw new IllegalStateException("LLVM did not accept the program text: " + message(error));
+			if (LLVMParseIRInContext(context, LLVMCreateMemoryBufferWithMemoryRangeCopy(ir, ir.byteSize() - 1, a.allocateFrom("program")), out, error) != 0)
+				throw new IllegalStateException("LLVM did not accept the program text: " + message(error));
 			var module = out.get(C_POINTER, 0);
 			if (LLVMGetTargetFromTriple(triple, out, error) != 0) throw new IllegalStateException(message(error));
 			var machine = LLVMCreateTargetMachine(out.get(C_POINTER, 0), triple, cpu.equals("native") ? LLVMGetHostCPUName() : a.allocateFrom(cpu), cpu.equals("native") ? LLVMGetHostCPUFeatures() : a.allocateFrom(""), LLVMCodeGenLevelDefault(), LLVMRelocPIC(), LLVMCodeModelDefault());
 			var layout = LLVMCreateTargetDataLayout(machine); LLVMSetModuleDataLayout(module, layout);
-			var options = LLVMCreatePassBuilderOptions(); LLVMPassBuilderOptionsSetLoopVectorization(options, 1); LLVMPassBuilderOptionsSetSLPVectorization(options, 1); LLVMPassBuilderOptionsSetLoopInterleaving(options, 1); LLVMPassBuilderOptionsSetLoopUnrolling(options, 1);
+			var options = LLVMCreatePassBuilderOptions();
+			LLVMPassBuilderOptionsSetLoopVectorization(options, 1);
+			LLVMPassBuilderOptionsSetSLPVectorization(options, 1);
+			LLVMPassBuilderOptionsSetLoopInterleaving(options, 1);
+			LLVMPassBuilderOptionsSetLoopUnrolling(options, 1);
 			try {
-				var failed = LLVMRunPasses(module, a.allocateFrom(passes), machine, options); if (failed.address() != 0) throw new IllegalStateException(LLVMGetErrorMessage(failed).reinterpret(4096).getString(0));
-				if (LLVMTargetMachineEmitToMemoryBuffer(machine, module, assembly ? LLVMAssemblyFile() : LLVMObjectFile(), error, out) != 0) throw new IllegalStateException(message(error));
-				var buffer = out.get(C_POINTER, 0); var bytes = LLVMGetBufferStart(buffer).reinterpret(LLVMGetBufferSize(buffer)).toArray(ValueLayout.JAVA_BYTE); LLVMDisposeMemoryBuffer(buffer); return bytes;
-			} finally { LLVMDisposePassBuilderOptions(options); LLVMDisposeTargetData(layout); LLVMDisposeTargetMachine(machine); LLVMDisposeModule(module); LLVMContextDispose(context); }
+				var failed = LLVMRunPasses(module, a.allocateFrom(passes), machine, options);
+				if (failed.address() != 0) throw new IllegalStateException(LLVMGetErrorMessage(failed).reinterpret(4096).getString(0));
+				if (Boolean.getBoolean("j2llvm.optimised")) { var text2 = LLVMPrintModuleToString(module); System.err.println(text2.reinterpret(Long.MAX_VALUE).getString(0)); LLVMDisposeMessage(text2); }
+				if (LLVMTargetMachineEmitToMemoryBuffer(machine, module, assembly ? LLVMAssemblyFile() : LLVMObjectFile(), error, out) != 0)
+					throw new IllegalStateException(message(error));
+				var buffer = out.get(C_POINTER, 0);
+				var bytes = LLVMGetBufferStart(buffer).reinterpret(LLVMGetBufferSize(buffer)).toArray(ValueLayout.JAVA_BYTE);
+				LLVMDisposeMemoryBuffer(buffer);
+				return bytes;
+			} finally { LLVMDisposePassBuilderOptions(options);
+			LLVMDisposeTargetData(layout);
+			LLVMDisposeTargetMachine(machine);
+			LLVMDisposeModule(module);
+			LLVMContextDispose(context);
+			}
 		}
 	}
 	private static String message(MemorySegment p) { return p.get(C_POINTER, 0).reinterpret(1 << 16).getString(0); }

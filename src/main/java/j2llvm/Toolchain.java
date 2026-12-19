@@ -24,12 +24,17 @@ public final class Toolchain {
 	public static Toolchain get(PrintStream log) throws IOException { return get(Path.of(System.getProperty("user.home"), "j2native", "j2llvm", "llvm-" + VERSION), log); }
 	/** The files in this folder, fetched if one is missing or damaged. */
 	public static Toolchain get(Path folder, PrintStream log) throws IOException {
-		if (!System.getProperty("os.name").startsWith("Windows") || !System.getProperty("os.arch").equals("amd64")) throw new IOException("the compiler itself runs on Windows x64 only for now; it can compile for the other systems from there");
+		if (!System.getProperty("os.name").startsWith("Windows") || !System.getProperty("os.arch").equals("amd64"))
+			throw new IOException("the compiler itself runs on Windows x64 only for now; it can compile for the other systems from there");
 		var t = new Toolchain(folder, log); var list = folder.resolve("crc32.txt"); var known = Files.exists(list) ? Files.readAllLines(list) : List.<String>of();
 		for (var f : SHA256.keySet()) if (!known.contains(f + " " + (Files.exists(folder.resolve(f)) ? crc(folder.resolve(f)) : ""))) { t.fetch(); break; }
 		return t;
 	}
-	static long crc(Path f) throws IOException { var c = new CRC32(); try (var in = FileChannel.open(f); var a = Arena.ofConfined()) { c.update(in.map(FileChannel.MapMode.READ_ONLY, 0, in.size(), a).asByteBuffer()); } return c.getValue(); }
+	static long crc(Path f) throws IOException {
+		var c = new CRC32();
+		try (var in = FileChannel.open(f); var a = Arena.ofConfined()) { c.update(in.map(FileChannel.MapMode.READ_ONLY, 0, in.size(), a).asByteBuffer()); }
+		return c.getValue();
+	}
 
 	private void fetch() throws IOException {
 		Files.createDirectories(folder); var lines = new ArrayList<String>();
@@ -39,7 +44,8 @@ public final class Toolchain {
 				var to = folder.resolve(f.getKey());
 				if (!Files.exists(to) || !sha(Files.readAllBytes(to)).equals(f.getValue())) {
 					log.println("j2llvm: fetching " + f.getKey() + " of LLVM " + VERSION + " (once)"); var bytes = zip.read(ZIP + "/bin/" + f.getKey());
-					if (!sha(bytes).equals(f.getValue())) throw new IOException(f.getKey() + " from " + URL + " is not the file this compiler was tested with (SHA-256 " + sha(bytes) + ")");
+					if (!sha(bytes).equals(f.getValue()))
+						throw new IOException(f.getKey() + " from " + URL + " is not the file this compiler was tested with (SHA-256 " + sha(bytes) + ")");
 					var part = Files.createTempFile(folder, f.getKey(), ".part"); Files.write(part, bytes); Files.move(part, to, StandardCopyOption.REPLACE_EXISTING);
 				}
 				lines.add(f.getKey() + " " + crc(to));
@@ -47,5 +53,7 @@ public final class Toolchain {
 		}
 		Files.write(folder.resolve("crc32.txt"), lines);
 	}
-	static String sha(byte[] b) { try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b)); } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); } }
+	static String sha(byte[] b) {
+		try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b)); } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+	}
 }

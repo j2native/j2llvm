@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Do the tests notice a wrong compiler? Each line below breaks one thing in the sources; the tests must fail for every one.
+# A mutant that survives names a hole in the tests. Run from the project folder, with nothing uncommitted under src/main.
+set -u
+mutants=$(cat <<'M'
+Arith.java|63 : 31|63 : 63|shift counts of int are not masked to 5 bits
+Arith.java|"USHR" -> shift("lshr"|"USHR" -> shift("ashr"|unsigned shift keeps the sign
+Arith.java|nan ? "olt" : "ult"|nan ? "olt" : "olt"|NaN in a < comparison
+Arith.java|nan ? "ugt" : "ogt"|nan ? "ogt" : "ogt"|NaN in a > comparison
+Arith.java|"zext i16 " + let("trunc i32 "|"sext i16 " + let("trunc i32 "|char is signed
+Arith.java|"select i1 " + minus + ", " + t.ll + " " + neg|"select i1 " + minus + ", " + t.ll + " " + q|MIN_VALUE / -1
+Emit.java|detach(k, changing(t));||an object replaced while it waits on the stack
+Emit.java|if (size <= v.t().size|if (true|an argument smaller than its parameter
+Values.java|t.size); push(t, b); } else|t.size); push(t, place); } else|part of a changing object is lent, not copied
+Values.java|var b = fresh(size); if (w.changing(k))|var b = fresh(size); if (false)|fields of a new object are not zero
+Switches.java|icmp sle i32 " + from|icmp slt i32 " + from|a guard that says no starts at the wrong case
+Switches.java|fcmp uno|fcmp one|NaN is not equal to itself in a record
+Switches.java|let("mul i32 " + r + ", 31")|let("mul i32 " + r + ", 33")|record hash
+Data.java|e.ordinal()));|0));|every constant is the first
+Layout.java|.max(r, (end|.min(r, (end|room for the largest object
+Compiler.java|"zext " : "sext ") + s + " %p"|"sext " : "sext ") + s + " %p"|a char from C
+Calls.java|"llvm." + f|"llvm." + f.replace("smax", "umax")|Math.max
+rt/Remainder.java|ea > 0 ?|ea >= 0 ?|a remainder that is very small
+rt/Memory.java|i = n;|i = n - 1;|memmove loses a byte
+M
+)
+cp -r src/main target/main-before; survived=0
+while IFS='|' read -r file from to what; do
+	f="src/main/java/j2llvm/$file"
+	FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$f"
+	if cmp -s "$f" "target/main-before/java/j2llvm/$file"; then echo "NOT APPLIED  $what"; continue; fi
+	if mvn -q -o test -Dprograms=6 > target/mutant.log 2>&1; then echo "SURVIVED     $what"; survived=$((survived + 1)); elif grep -q 'COMPILATION ERROR' target/mutant.log; then echo "NOT JAVA     $what"; else echo "noticed      $what"; fi
+	cp "target/main-before/java/j2llvm/$file" "$f"
+done <<< "$mutants"
+rm -rf target/main-before hs_err_pid*; echo "$survived survived"

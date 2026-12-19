@@ -13,7 +13,7 @@ abstract class Arith extends Emit {
 	void operator(OperatorInstruction o) {
 		var n = o.opcode().name(); var t = of(o.typeKind());
 		if (n.contains("CMP")) { compare(n); return; }
-		if (n.equals("ARRAYLENGTH")) { push(Ty.I32, let("load i32, ptr " + num())); return; }
+		if (n.equals("ARRAYLENGTH")) { var a = num(); exists(a); push(Ty.I32, let("load i32, ptr " + a)); return; }
 		var op = n.substring(1);
 		if (op.equals("NEG")) { var a = num(); push(t, let(t.real() ? "fneg " + t.ll + " " + a : "sub " + t.ll + " 0, " + a)); return; }
 		var b = num(); var a = num();
@@ -34,7 +34,9 @@ abstract class Arith extends Emit {
 		need(let("icmp ne " + t.ll + " " + b + ", 0"), "java.lang.ArithmeticException: / by zero");
 		var minus = let("icmp eq " + t.ll + " " + b + ", -1"); var safe = let("select i1 " + minus + ", " + t.ll + " 1, " + t.ll + " " + b);
 		if (!quotient) return let("srem " + t.ll + " " + a + ", " + safe);          // a % 1 and a % -1 are both 0
-		var q = let("sdiv " + t.ll + " " + a + ", " + safe); var neg = let("sub " + t.ll + " 0, " + a); return let("select i1 " + minus + ", " + t.ll + " " + neg + ", " + t.ll + " " + q);
+		var q = let("sdiv " + t.ll + " " + a + ", " + safe);
+		var neg = let("sub " + t.ll + " 0, " + a);
+		return let("select i1 " + minus + ", " + t.ll + " " + neg + ", " + t.ll + " " + q);
 	}
 	/** The remainder of two floats: a C library call in LLVM, our own Java code here. */
 	private String rest(Ty t, String a, String b) {
@@ -56,20 +58,33 @@ abstract class Arith extends Emit {
 		if (n.startsWith("IF_ICMP")) { var y = num(); var x = num(); return let("icmp " + signed(n.substring(7)) + " i32 " + x + ", " + y); }
 		var x = num(); var op = n.substring(2); if (floats == null) return let("icmp " + signed(op) + " i32 " + x + ", 0");
 		var nan = floats[0].endsWith("G");         // which answer a comparison with NaN gives: 1 or -1
-		return let("fcmp " + switch (op) { case "EQ" -> "oeq"; case "NE" -> "une"; case "LT" -> nan ? "olt" : "ult"; case "LE" -> nan ? "ole" : "ule"; case "GT" -> nan ? "ugt" : "ogt"; default -> nan ? "uge" : "oge"; } + " " + floats[1]);
+		return let("fcmp " + switch (op) {
+			case "EQ" -> "oeq";
+			case "NE" -> "une";
+			case "LT" -> nan ? "olt" : "ult";
+			case "LE" -> nan ? "ole" : "ule";
+			case "GT" -> nan ? "ugt" : "ogt";
+			default -> nan ? "uge" : "oge";
+		} + " " + floats[1]);
 	}
-	private static String signed(String op) { return switch (op) { case "EQ" -> "eq"; case "NE" -> "ne"; case "LT" -> "slt"; case "GE" -> "sge"; case "GT" -> "sgt"; default -> "sle"; }; }
+	private static String signed(String op) {
+		return switch (op) { case "EQ" -> "eq"; case "NE" -> "ne"; case "LT" -> "slt"; case "GE" -> "sge"; case "GT" -> "sgt"; default -> "sle"; };
+	}
 
 	void convert(TypeKind from, TypeKind to) { push(of(to), converted(num(), of(from), to)); }
 	String converted(String a, Ty f, TypeKind to) {
 		var t = of(to);
 		return switch (to) {
-			case BYTE -> let("sext i8 " + let("trunc i32 " + a + " to i8") + " to i32"); case SHORT -> let("sext i16 " + let("trunc i32 " + a + " to i16") + " to i32"); case CHAR -> let("zext i16 " + let("trunc i32 " + a + " to i16") + " to i32");
+			case BYTE -> let("sext i8 " + let("trunc i32 " + a + " to i8") + " to i32");
+			case SHORT -> let("sext i16 " + let("trunc i32 " + a + " to i16") + " to i32");
+			case CHAR -> let("zext i16 " + let("trunc i32 " + a + " to i16") + " to i32");
 			case FLOAT, DOUBLE -> let((f.real() ? to == TypeKind.FLOAT ? "fptrunc " : "fpext " : "sitofp ") + f.ll + " " + a + " to " + t.ll);
 			case INT, BOOLEAN, LONG -> {
 				if (!f.real() && f == t) yield a;
 				if (!f.real()) yield let((t.wide() ? "sext " : "trunc ") + f.ll + " " + a + " to " + t.ll);
-				var n = "llvm.fptosi.sat." + t.ll + "." + (f == Ty.F32 ? "f32" : "f64"); c.declare(n, t.ll, f.ll); yield let("call " + t.ll + " @" + n + "(" + f.ll + " " + a + ")");         // NaN is 0, out of range is the nearest: Java's rule
+				var n = "llvm.fptosi.sat." + t.ll + "." + (f == Ty.F32 ? "f32" : "f64");
+				c.declare(n, t.ll, f.ll);
+				yield let("call " + t.ll + " @" + n + "(" + f.ll + " " + a + ")");         // NaN is 0, out of range is the nearest: Java's rule
 			}
 			default -> throw new IllegalStateException(to.name());
 		};

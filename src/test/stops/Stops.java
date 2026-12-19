@@ -24,5 +24,7 @@ class Stops {
 	@Export(name = "not_set") static int late() { var l = new Late(); l.n = zero(); return l.first.v(); }
 	@Export(name = "made_elsewhere") static int elsewhere() { if (zero() == 0) throw failure(1); return 1; }
 	@Export(name = "through_finally") static int through() { var r = 0; try { r = 5 / zero(); } finally { r++; } return r; }
+	@Export(name = "null_table") static int nothing() { int[] t = null; if (zero() > 0) t = TABLE; return t[0]; }
+	@Export(name = "null_length") static int length() { int[] t = null; if (zero() > 0) t = TABLE; return t.length; }
 	@Export(name = "fine") static int fine() { return 42 + zero(); }
 }

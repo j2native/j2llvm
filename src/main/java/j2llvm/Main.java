@@ -17,8 +17,10 @@ public final class Main implements Callable<Integer> {
 	@Option(names = "--keep", description = "Keep LLVM's text, the assembly and the object file beside the result") boolean keep;
 
 	@Override public Integer call() throws Exception {
-		var b = new Build(); b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.passes = "default<O" + level + ">"; b.keep = keep;
-		try { b.run(classes, out); return 0; } catch (Refused e) { System.err.println(e.getMessage()); System.err.println("j2llvm: " + e.all.size() + (e.all.size() == 1 ? " problem" : " problems") + ", nothing written"); return 1; }
+		var b = new Build(); b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.passes = Build.passes(level); b.keep = keep;
+		try { b.run(classes, out); return 0; } catch (Refused e) {
+			System.err.println(e.getMessage()); System.err.println("j2llvm: " + e.all.size() + (e.all.size() == 1 ? " problem" : " problems") + ", nothing written"); return 1;
+		}
 	}
 	public static void main(String[] args) { System.exit(new CommandLine(new Main()).setCaseInsensitiveEnumValuesAllowed(true).execute(args)); }
 }

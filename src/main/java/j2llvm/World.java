@@ -22,7 +22,9 @@ final class World {
 	/** The class that stands for a lambda, made the first time it is asked for. */
 	String lambda(String owner, InvokeDynamicInstruction d, int line) {
 		var c = Lambdas.nameOf(owner, d);
-		if (!classes.containsKey(c)) { var b = Lambdas.build(owner, d, host(owner), source(owner), line); add(b, ClassFile.of().parse(b)); if (user.contains(owner)) user.add(c); }
+		if (!classes.containsKey(c)) {
+			var b = Lambdas.build(owner, d, host(owner), source(owner), line); add(b, ClassFile.of().parse(b)); if (user.contains(owner)) user.add(c);
+		}
 		return c;
 	}
 	/** The outermost class, whose private members all classes inside it may use. */
@@ -32,7 +34,9 @@ final class World {
 	ClassModel get(String c) {
 		var m = classes.get(c);
 		if (m != null || !(c.startsWith("java/") || c.startsWith("jdk/") || c.startsWith("j2llvm/rt/"))) return m;
-		try (var in = World.class.getResourceAsStream("/" + c + ".class")) { if (in != null) classes.put(c, m = ClassFile.of().parse(in.readAllBytes())); } catch (IOException e) { throw new UncheckedIOException(e); }
+		try (var in = World.class.getResourceAsStream("/" + c + ".class")) {
+			if (in != null) classes.put(c, m = ClassFile.of().parse(in.readAllBytes()));
+		} catch (IOException e) { throw new UncheckedIOException(e); }
 		return m;
 	}
 
@@ -47,22 +51,32 @@ final class World {
 	Set<String> supers(String c) {
 		var known = supers.get(c); if (known != null) return known;
 		var all = new LinkedHashSet<String>(); all.add(c);
-		var m = get(c); if (m != null) { m.superclass().ifPresent(s -> all.addAll(supers(s.asInternalName()))); for (var i : m.interfaces()) all.addAll(supers(i.asInternalName())); }
+		var m = get(c);
+		if (m != null) { m.superclass().ifPresent(s -> all.addAll(supers(s.asInternalName()))); for (var i : m.interfaces()) all.addAll(supers(i.asInternalName())); }
 		all.add(OBJECT); supers.put(c, all); return all;
 	}
 
 	/** A class as the programmer knows it. */
 	String title(String c) { return c.contains("$L") ? "the lambda at " + source(c) + ":" + line(c) : dotted(c); }
-	private int line(String c) { return get(c).methods().getFirst().code().orElseThrow().elementStream().filter(LineNumber.class::isInstance).map(e -> ((LineNumber) e).line()).findFirst().orElse(0); }
+	private int line(String c) {
+		return get(c).methods().getFirst().code().orElseThrow().elementStream().filter(LineNumber.class::isInstance).map(e -> ((LineNumber) e).line()).findFirst().orElse(0);
+	}
 
 	/** The method that runs for an object of class c: the class and its parents first, then the most specific default method. */
 	Method resolve(String c, String sig) {
 		for (var k = c; k != null; k = superOf(k)) { var m = own(k, sig); if (m != null && (m.model().code().isPresent() || m.is(AccessFlag.NATIVE))) return m; }
 		Method best = null;
-		for (var i : supers(c)) if (isInterface(i)) { var m = own(i, sig); if (m != null && m.model().code().isPresent() && (best == null || supers(i).contains(best.owner()))) best = m; }
+		for (var i : supers(c)) if (isInterface(i)) {
+			var m = own(i, sig); if (m != null && m.model().code().isPresent() && (best == null || supers(i).contains(best.owner()))) best = m;
+		}
 		return best;
 	}
-	private Method own(String c, String sig) { var k = get(c); if (k == null) return null; for (var m : k.methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) return new Method(c, m); return null; }
+	private Method own(String c, String sig) {
+		var k = get(c);
+		if (k == null) return null;
+		for (var m : k.methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) return new Method(c, m);
+		return null;
+	}
 
 	Kind kind(String c) {
 		if (c == null) return Kind.NUMBER;

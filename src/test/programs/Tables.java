@@ -9,6 +9,7 @@ class Tables {
 	static int at(int[] t, int i) { return t[Math.floorMod(i, t.length)]; }
 
 	@Export(name = "numbers") static double numbers(int i) { return at(PRIMES, i) + at(SQUARES, i) + LONGS[Math.floorMod(i, 3)] + BYTES[Math.floorMod(i, 3)] + CHARS[Math.floorMod(i, 3)] + SHORTS[i & 1] + DOUBLES[Math.floorMod(i, 3)]; }
+	@Export(name = "chosen_table") static int chosen(int i) { int[] t = null; if (i > 0) t = i > 9 ? PRIMES : SQUARES; return t == null ? -1 : t[i & 3] + t.length; }
 	@Export(name = "floats") static float floats(int i) { return FLOATS[i & 3]; }
 	@Export(name = "flags") static boolean flags(int i) { return FLAGS[Math.floorMod(i, 3)]; }
 	@Export(name = "objects") static double objects(int i) { var r = 0.0; for (var p : POINTS) r = r * 2 + p.x(); return r + POINTS[Math.floorMod(i, 3)].y() + ORDER[i & 3].ordinal(); }

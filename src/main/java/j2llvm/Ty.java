@@ -14,7 +14,9 @@ final class Ty {
 
 	private Ty(String ll) { this(ll, null, Set.of(), 0, TEMP, 0, false, null); }
 	Ty(String cls, Set<String> can, int size) { this("ptr", cls, can, size, TEMP, 0, false, null); }
-	private Ty(String ll, String cls, Set<String> can, int size, int from, int site, boolean fresh, String text) { this.ll = ll; this.cls = cls; this.can = can; this.size = size; this.from = from; this.site = site; this.fresh = fresh; this.text = text; }
+	private Ty(String ll, String cls, Set<String> can, int size, int from, int site, boolean fresh, String text) {
+		this.ll = ll; this.cls = cls; this.can = can; this.size = size; this.from = from; this.site = site; this.fresh = fresh; this.text = text;
+	}
 
 	Ty from(int slot) { return new Ty(ll, cls, can, size, slot, site, false, text); }
 	/** Not constructed yet: every copy of this reference carries the number of the 'new' that made it. */

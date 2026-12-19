@@ -4,7 +4,11 @@ import module java.base;
 
 /** An object is its class number (4 bytes) and its fields, the parent's first. An object held by another lies inside it, whole. */
 final class Layout {
-	final World w; final Flows flows; private final Map<String, SequencedMap<String, Place>> places = new HashMap<>(); private final Set<String> open = new LinkedHashSet<>(); private int version;
+	final World w;
+	final Flows flows;
+	private final Map<String, SequencedMap<String, Place>> places = new HashMap<>();
+	private final Set<String> open = new LinkedHashSet<>();
+	private int version;
 
 	Layout(World w, Flows flows) { this.w = w; this.flows = flows; }
 
@@ -12,7 +16,9 @@ final class Layout {
 	SequencedMap<String, Place> of(String c) {
 		if (version != flows.version) { places.clear(); version = flows.version; }
 		var known = places.get(c); if (known != null) return known;
-		var r = new LinkedHashMap<String, Place>(); if (!open.add(c)) throw new Refusal(Rule.ITSELF, w.title(c), Stream.concat(open.stream().dropWhile(k -> !k.equals(c)), Stream.of(c)).map(w::title).collect(Collectors.joining(" holds ")));
+		var r = new LinkedHashMap<String, Place>();
+		if (!open.add(c))
+			throw new Refusal(Rule.ITSELF, w.title(c), Stream.concat(open.stream().dropWhile(k -> !k.equals(c)), Stream.of(c)).map(w::title).collect(Collectors.joining(" holds ")));
 		try {
 			if (w.isEnum(c)) r.put(World.ENUM + ".ordinal", new Place(4, 4, Ty.I32));
 			else for (var k : parents(c)) for (var f : w.fields(k).toList()) {
@@ -37,5 +43,7 @@ final class Layout {
 
 	Place place(String c, String field) { for (var k = c; k != null; k = w.superOf(k)) { var p = of(c).get(k + "." + field); if (p != null) return p; } return null; }
 	/** The class that declares a field, seen from class c. */
-	String holder(String c, String field) { for (var k = c; k != null; k = w.superOf(k)) if (w.fields(k).anyMatch(f -> f.fieldName().equalsString(field))) return k; return c; }
+	String holder(String c, String field) {
+		for (var k = c; k != null; k = w.superOf(k)) if (w.fields(k).anyMatch(f -> f.fieldName().equalsString(field))) return k; return c;
+	}
 }
