@@ -161,7 +161,10 @@ abstract class Calls extends Pointers {
 	/** A C function known only by its address: the class says what it takes and gives, and the object is that address. */
 	private void through(Opcode op, String owner, String name, MethodTypeDesc d) {
 		var what = World.dotted(owner) + "." + name;
-		if (op == Opcode.INVOKESTATIC && owner.equals(World.FUNCTION)) throw new Refusal(Rule.UNSUPPORTED, "a C function that calls back into Java");
+		if (op == Opcode.INVOKESTATIC && owner.equals(World.FUNCTION)) {
+			var method = pop().t().text; var in = pop().t().text; var type = pop().t().text; if (method == null || in == null || type == null) throw new Refusal(Rule.FUNCTION, what, "which classes and which method are meant has to be written here: Function.get(MyFn.class, MyClass.class, \"method\")");
+			push(c.layout.ref(type, Set.of()), c.callback(type, in, method, this)); return;
+		}
 		if (op == Opcode.INVOKESTATIC || w.resolve(owner, name + d.descriptorString()) != null) throw new Refusal(Rule.FUNCTION, what, "it has a body in Java");
 		var types = Stream.concat(d.parameterList().stream(), Stream.of(d.returnType()));
 		types.filter(t -> !t.isPrimitive() && w.kind(World.name(t)) != Kind.POINTER).findFirst().ifPresent(t -> { throw new Refusal(Rule.FUNCTION, what, "it has the type " + t.displayName()); });

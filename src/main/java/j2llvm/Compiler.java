@@ -26,6 +26,7 @@ public final class Compiler {
 	private final Map<String, String> declares = new TreeMap<>();
 	private final List<Refusal> refusals = new ArrayList<>();
 	private final Map<String, Object[]> enums = new HashMap<>();
+	private final Map<String, Method> callbacks = new LinkedHashMap<>();
 	private final Map<String, String> texts = new LinkedHashMap<>();
 	private final Map<String, Refusal> needing = new HashMap<>();          // methods of tjdk that cannot work in this program: refused where they are called
 
@@ -49,7 +50,8 @@ public final class Compiler {
 		refuse(); var out = new StringBuilder(); long before;
 		do { before = known(); pass(out, exports.values()); } while (before != known());
 		if (w.heap) { w.order(); pass(out, exports.values()); }
-		refuse(); exports.forEach((name, m) -> out.append(export(name, m)));
+		refuse(); exports.forEach((name, m) -> out.append(export(name, m, inner != null ? "hidden " : target.windows() ? "dllexport " : "")));
+		callbacks.forEach((key, m) -> out.append(export(key + "#called", m, "internal ")));
 
 		var ir = new StringBuilder("target triple = \"" + target.triple + "\"\n\n"); declares.values().forEach(d -> ir.append(d).append('\n')); ir.append('\n');
 		data.globals.forEach((n, v) -> ir.append(n).append(" = ").append(v).append(", align 8\n"));
@@ -58,10 +60,25 @@ public final class Compiler {
 			+ (w.heap ? "attributes #2 = { nounwind uwtable noinline willreturn allockind(\"alloc,zeroed\") allocsize(0) \"alloc-family\"=\"j2n\" memory(inaccessiblemem: readwrite) }\n!0 = !{!\"branch_weights\", i32 1048575, i32 1}\n" : "")).toString();
 	}
 	private long known() { return flows.version * 1_000_000L + (order.size() + needing.size()) * 1000L + w.made.size(); }
+	/** Makes the exported method that calls a class's main, with the command line when it asks for one, and ends with code 0. */
+	String main(String dotted) {
+		var c = dotted.replace('.', '/'); var full = w.resolve(c, "main([Ljava/lang/String;)V"); var plain = full != null && full.is(AccessFlag.STATIC) ? null : w.resolve(c, "main()V");
+		if (full == null && plain == null || plain != null && !plain.is(AccessFlag.STATIC)) throw new IllegalArgumentException(dotted + " has no static void main(String[])");
+		if (!w.heap) throw new IllegalArgumentException("--main needs --heap"); if (!target.windows() && plain == null) throw new IllegalArgumentException("main(String[]) is built for Windows only so far; export a method and name it with --entry");
+		var name = "j2n_start"; var self = ClassDesc.of("j2llvm.rt.Start"); var all = ClassDesc.of("java.lang.String").arrayType();
+		w.user.add(w.add(ClassFile.of().build(self, b -> b.withMethod("start", ConstantDescs.MTD_void, ClassFile.ACC_STATIC, x -> x
+			.with(java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute.of(java.lang.classfile.Annotation.of(ClassDesc.ofInternalName(EXPORT), AnnotationElement.ofString("name", name))))
+			.withCode(k -> {
+				if (plain == null) k.invokestatic(ClassDesc.of("j2llvm.rt.Args"), "all", MethodTypeDesc.of(all)).invokestatic(ClassDesc.ofInternalName(c), "main", MethodTypeDesc.of(ConstantDescs.CD_void, all));
+				else k.invokestatic(ClassDesc.ofInternalName(c), "main", ConstantDescs.MTD_void);
+				k.iconst_0().invokestatic(ClassDesc.of("j2llvm.rt.Sys"), "exit", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_int)).return_();
+			})))));
+		return name;
+	}
 	private void pass(StringBuilder out, Collection<Method> exports) {
 		out.setLength(0); refusals.clear(); data.clear(); image.names.clear(); declares.clear(); texts.clear();
 		for (int i = 0; i < order.size(); i++) out.append(translate(order.get(i)));
-		for (var m : exports) if (w.heap && Raising.fails(this, m)) { var u = uncaught(); need(u, null); flows.add(u.key() + "#0", flows.get(m.key() + "#x")); }
+		for (var m : Stream.concat(exports.stream(), List.copyOf(callbacks.values()).stream()).toList()) if (w.heap && Raising.fails(this, m)) { var u = uncaught(); need(u, null); flows.add(u.key() + "#0", flows.get(m.key() + "#x")); }
 		if (data.globals.containsKey("@files")) data.globals.put("@files", "internal constant " + Data.text(Stream.concat(Stream.of(new Part("i32", w.id(FILES)), new Part("i32", files.size())), files.stream().map(f -> new Part("ptr", data.text(f.intern())))).toList()));
 	}
 	static final String FILES = "[Ljava/lang/String;";
@@ -107,7 +124,7 @@ public final class Compiler {
 		return r;
 	}
 	/** The function C calls: it widens and narrows Java's small numbers as C passes them. */
-	private String export(String name, Method m) {
+	private String export(String name, Method m, String how) {
 		var sig = new StringJoiner(", ");
 		var pass = new StringJoiner(", ");
 		var body = new StringBuilder();
@@ -122,7 +139,7 @@ public final class Compiler {
 			if (s != null)
 				body.append(d.equals(ConstantDescs.CD_boolean) ? "  %b" + i + " = icmp ne i8 %p" + i + ", 0\n  %x" + i + " = zext i1 %b" + i + " to i32\n" : "  %x" + i + " = " + (d.equals(ConstantDescs.CD_char) ? "zext " : "sext ") + s + " %p" + i + " to i32\n");
 		}
-		var head = "define " + (inner != null ? "hidden " : target.windows() ? "dllexport " : "") + (small == null ? "" : m.desc().returnType().equals(ConstantDescs.CD_char) || m.desc().returnType().equals(ConstantDescs.CD_boolean) ? "zeroext " : "signext ") + (r == null ? "void" : small == null ? r.ll : small) + " @\"" + name + "\"(" + sig + ") #0 {\n" + body;
+		var head = "define " + how + (small == null ? "" : m.desc().returnType().equals(ConstantDescs.CD_char) || m.desc().returnType().equals(ConstantDescs.CD_boolean) ? "zeroext " : "signext ") + (r == null ? "void" : small == null ? r.ll : small) + " @\"" + name + "\"(" + sig + ") #0 {\n" + body;
 		if (w.heap && Raising.fails(this, m)) {
 			var both = Raising.both(r == null ? null : r.ll); head += "  %both = call " + both + " " + m.symbol() + "(" + pass + ")\n  %x = " + (r == null ? "getelementptr i8, ptr %both, i64 0" : "extractvalue " + both + " %both, 1")
 				+ "\n  %ok = icmp eq ptr %x, null\n  br i1 %ok, label %good, label %bad\nbad:\n  call void " + uncaught().symbol() + "(ptr %x)\n  unreachable\ngood:\n";
@@ -159,6 +176,16 @@ public final class Compiler {
 		};
 		return w.user.contains(o) || w.ours.contains(o) || o.contains("$$L") || o.startsWith("j2llvm/rt/") || w.isInterface(o) || World.BOXES.contains(o) || PURE.contains(o) ? null : new Refusal(Rule.LIBRARY, what);
 	}
+
+	/** A static method that C calls: its address is that of one more function, which takes what C gives. */
+	String callback(String type, String in, String name, Emit by) {
+		var what = World.dotted(in) + "." + name; var how = w.get(type).methods().stream().filter(k -> k.flags().has(AccessFlag.ABSTRACT)).findFirst().orElseThrow(() -> new Refusal(Rule.FUNCTION, World.dotted(type), "it declares no abstract method"));
+		var t = w.resolve(in, name + how.methodType().stringValue()); if (t == null || !t.is(AccessFlag.STATIC)) throw new Refusal(Rule.FUNCTION, what, "there is no static method of that name with the types of " + World.dotted(type) + "." + how.methodName().stringValue());
+		Stream.concat(t.desc().parameterList().stream(), Stream.of(t.desc().returnType())).filter(d -> !d.isPrimitive() && !World.ADDRESS.equals(World.name(d))).findFirst().ifPresent(d -> { throw new Refusal(Rule.FUNCTION, what, "it has the type " + d.displayName()); });
+		callbacks.put(t.key(), t); need(t, by); return "@\"" + t.key() + "#called\"";
+	}
+	/** Whether C calls this method, and so nobody in the program came before it. */
+	boolean entered(Method m) { return m.named(EXPORT) != null || callbacks.containsKey(m.key()); }
 
 	Object[] constants(String c) {
 		var all = enums.computeIfAbsent(c, data.statics::constants); for (var e : all) w.make(e.getClass().getName().replace('.', '/')); return all;

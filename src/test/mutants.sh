@@ -29,6 +29,7 @@ Calls.java|"max", "smax"|"max", "umax"|Math.max
 Calls.java|"min", "minimum"|"min", "maximum"|Math.min of floats
 Statics.java|bad.put(c, why);|bad.put(c, "");|start-up code that fails or has effects
 Emit.java|if (a == Kind.POINTER && b != a)|if (false)|an Address taken for an object
+Compiler.java|callbacks.put(t.key(), t); need(t, by);|callbacks.putIfAbsent("", t); need(t, by);|a method that C calls back gets no function of its own
 Data.java|return s == s.intern() ?|return true ?|a string made while compiling is taken for a literal
 ../tjdk/java/lang/TTables.java|% step == 0|% step >= 0|runs of letters that change case
 ../tjdk/java/lang/TString.java|if (a == null ¦¦ b == null) return false;||a null string in a record

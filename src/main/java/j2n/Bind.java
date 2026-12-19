@@ -5,10 +5,11 @@ import module java.base;
 /** What code rewritten by {@link Loader} calls: C functions by name or by address, and Java methods as C functions. */
 public final class Bind {
 	private static final Linker C = Linker.nativeLinker();
-	private static final MethodHandle TO_LONG = handle("number", MethodType.methodType(long.class, Address.class)), TO_ADDRESS = handle("pointer", MethodType.methodType(Address.class, long.class));
+	private static final MethodHandle TO_LONG = handle("number", MethodType.methodType(long.class, Address.class)), OF_FUNCTION = handle("number", MethodType.methodType(long.class, Function.class)), TO_ADDRESS = handle("pointer", MethodType.methodType(Address.class, long.class));
 	private static final List<String> LIBRARIES = Stream.concat(Stream.of(System.getProperty("j2n.libraries", "").split("[;,]")), Stream.of(System.getProperty("os.name").startsWith("Windows") ? "kernel32" : "")).filter(s -> !s.isEmpty()).toList();
 
 	static long number(Address a) { return a == null ? 0 : a.toLong(); }
+	static long number(Function f) { return f == null ? 0 : f.at; }
 	static Address pointer(long v) { return Address.fromLong(v); }
 	private static MethodHandle handle(String name, MethodType t) { try { return MethodHandles.lookup().findStatic(Bind.class, name, t); } catch (ReflectiveOperationException e) { throw new ExceptionInInitializerError(e); } }
 
@@ -29,7 +30,7 @@ public final class Bind {
 		return SymbolLookup.loaderLookup().find(name).or(() -> C.defaultLookup().find(name)).orElseThrow(() -> new UnsatisfiedLinkError("no C function '" + name + "' in " + (module.isEmpty() ? LIBRARIES : module) + "; name its library with -Dj2n.libraries=<names> or @Import(module = ...)"));
 	}
 	private static MethodHandle java(MethodHandle c, MethodType t) {
-		for (int i = 0; i < t.parameterCount(); i++) if (t.parameterType(i) == Address.class) c = MethodHandles.filterArguments(c, i, TO_LONG);
+		for (int i = 0; i < t.parameterCount(); i++) { var p = t.parameterType(i); if (p == Address.class) c = MethodHandles.filterArguments(c, i, TO_LONG); else if (Function.class.isAssignableFrom(p)) c = MethodHandles.filterArguments(c, i, OF_FUNCTION.asType(MethodType.methodType(long.class, p))); }
 		return t.returnType() == Address.class ? MethodHandles.filterReturnValue(c, TO_ADDRESS) : c;
 	}
 	private static FunctionDescriptor descriptor(MethodType t) {
@@ -37,6 +38,7 @@ public final class Bind {
 		return t.returnType() == void.class ? FunctionDescriptor.ofVoid(ps) : FunctionDescriptor.of(layout(t.returnType()), ps);
 	}
 	private static MemoryLayout layout(Class<?> c) {
+		if (Function.class.isAssignableFrom(c)) return ValueLayout.JAVA_LONG;
 		return switch (c.descriptorString()) {
 			case "I" -> ValueLayout.JAVA_INT; case "J" -> ValueLayout.JAVA_LONG; case "F" -> ValueLayout.JAVA_FLOAT; case "D" -> ValueLayout.JAVA_DOUBLE;
 			case "B" -> ValueLayout.JAVA_BYTE; case "S" -> ValueLayout.JAVA_SHORT; case "C" -> ValueLayout.JAVA_CHAR; case "Z" -> ValueLayout.JAVA_BOOLEAN;

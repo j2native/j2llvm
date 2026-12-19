@@ -24,6 +24,9 @@ final class Fn extends Calls {
 		}
 	}
 	@Override int params() { return params; }
+	private int now = -1;          // the place of the instruction in the code
+	/** Whether a class constant only says which function is meant, as in Function.get(MyFn.class, MyClass.class, "method"). */
+	private boolean names() { for (int i = now; i < code.size(); i++) if (code.get(i) instanceof Instruction x && !(x instanceof ConstantInstruction)) return x instanceof InvokeInstruction v && v.owner().asInternalName().equals(World.FUNCTION); return false; }
 
 	String text() {
 		if (!w.heap) handlers.values().forEach(this::stops);
@@ -39,9 +42,9 @@ final class Fn extends Calls {
 		for (int i = 0; i < desc.parameterCount(); i++) {
 			var t = c.layout.of(desc.parameterType(i), m.key() + "#" + i); sig.add(t.ll + " %p" + i); parameter(k, t, "%p" + i, stored.contains(k)); k += t.wide() ? 2 : 1;
 		}
-		if (w.heap && m.named(Compiler.EXPORT) != null && c.late(m.owner())) begun(m.owner());          // C starts here, so nobody before has used this class
+		if (w.heap && c.entered(m) && c.late(m.owner())) begun(m.owner());          // C starts here, so nobody before has used this class
 		var tries = w.heap ? whole.exceptionHandlers() : List.<ExceptionCatch>of(); var inside = new LinkedHashSet<ExceptionCatch>();
-		for (var e : code) switch (e) {
+		for (var e : code) { now++; switch (e) {
 			case LineNumber l -> line = l.line();
 			case LabelTarget t -> {
 				label(t.label()); if (tries.isEmpty()) break;
@@ -49,7 +52,7 @@ final class Fn extends Calls {
 			}
 			case Instruction i when open -> { var f = compared; compared = null; instruction(i, f); here.clear(); }
 			default -> { }
-		}
+		} }
 		var gives = r == null || object(r) ? null : r.ll; var takes = m.key().startsWith(HEAP + ".take(");
 		var out = new StringBuilder("define internal " + (takes ? "noalias nonnull align 8 ptr" : fails(c, m) ? both(gives) : gives == null ? "void" : gives) + " " + m.symbol() + "(" + sig + ") " + (m.owner().equals("j2llvm/rt/Stop") || m.key().startsWith(RAISE + ".uncaught(") ? "#1" : takes ? "#2" : "#0") + " {\n");
 		slots.forEach((n, t) -> out.append("  ").append(n).append(" = alloca ").append(t).append('\n'));
@@ -147,7 +150,7 @@ final class Fn extends Calls {
 		switch (e) {
 			case ConstantInstruction i when i.typeKind() == TypeKind.REFERENCE -> {
 				if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(c.layout.ref(World.STRING, Set.of(World.STRING)).text(s).fresh(w.heap), c.data.text(s.intern()));
-				else if (w.heap && i.constantValue() instanceof ClassDesc d) { var k = World.name(d); push(c.layout.ref("java/lang/Class", Set.of("java/lang/Class")).text(k).fresh(true), c.image.described(k)); } else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object");
+				else if (w.heap && i.constantValue() instanceof ClassDesc d) { var k = World.name(d); push(c.layout.ref("java/lang/Class", Set.of("java/lang/Class")).text(k).fresh(true), c.image.described(k)); } else if (i.constantValue() instanceof ClassDesc d && names()) push(joined(World.name(d)), "null"); else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object");
 			}
 			case ConstantInstruction i -> push(of(i.typeKind()), Data.literal(i.constantValue()));
 			case LoadInstruction i when i.typeKind() == TypeKind.REFERENCE -> load(i.slot());

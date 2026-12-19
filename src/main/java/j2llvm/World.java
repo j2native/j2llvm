@@ -26,6 +26,7 @@ final class World {
 		}
 	}
 
+	String add(byte[] b) { return add(b, ClassFile.of().parse(b)); }
 	private String add(byte[] b, ClassModel m) { var c = m.thisClass().asInternalName(); classes.put(c, m); bytes.put(c, b); return c; }
 
 	/** The class that stands for a lambda, made the first time it is asked for. */

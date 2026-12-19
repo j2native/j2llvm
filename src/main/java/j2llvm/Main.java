@@ -13,13 +13,14 @@ public final class Main implements Callable<Integer> {
 	@Option(names = "-O", paramLabel = "<level>", defaultValue = "2", description = "How hard LLVM optimises for speed, 0 to 3, or for size, s or z (the smallest); default ${DEFAULT-VALUE}") String level;
 	@Option(names = "--entry", paramLabel = "<export>", description = "Make a program that starts at this exported method, not a library") String entry;
 	@Option(names = "--heap", description = "Objects live on a heap that only grows, for a program that runs and ends: null, strings, arrays, lists, catch. Default: no heap, and what would need one is refused") boolean heap;
+	@Option(names = "--main", paramLabel = "<class>", description = "Make a program that starts at main(String[]) of this class, not a library") String main;
 	@Option(names = "--link", paramLabel = "<file>", description = "A library that @Import methods come from. kernel32.dll is always there") List<Path> link = List.of();
 	@Option(names = "--no-messages", description = "Stop without saying why when an exception is thrown; a few hundred bytes smaller") boolean silent;
 	@Option(names = "--keep", description = "Keep LLVM's text, the assembly and the object file beside the result") boolean keep;
 
 	@Override public Integer call() throws Exception {
 		if (!List.of("0", "1", "2", "3", "s", "z").contains(level)) { System.err.println("j2llvm: -O takes 0, 1, 2, 3, s or z, not " + level); return 2; }
-		var b = new Build(); b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.level = level; b.keep = keep; b.heap = heap;
+		var b = new Build(); b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.level = level; b.keep = keep; b.heap = heap || main != null; b.main = main;
 		try { b.run(classes, out); return 0; } catch (Refused e) {
 			System.err.println(e.getMessage()); System.err.println("j2llvm: " + e.all.size() + (e.all.size() == 1 ? " problem" : " problems") + ", nothing written"); return 1;
 		}

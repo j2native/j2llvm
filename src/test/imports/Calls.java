@@ -9,6 +9,14 @@ public class Calls {
 	@Import(name = "GetProcAddress") static native Address find(Address module, Address name);
 	static abstract class Scale extends Function { abstract int by(int a, int b, int c); }
 
+	static abstract class Language extends Function { abstract int see(Address name, long param); }
+	static abstract class Small extends Function { abstract boolean take(byte a, short b, char c, boolean d, long e, Address f); }
+	@Import(name = "EnumUILanguagesW") static native int languages(Language see, int how, long param);
+	static int each(Address name, long param) { var p = Address.fromLong(param); p.putInt(p.getInt() + 1); p.add(4).putInt(p.add(4).getInt() * 31 + length(name)); return p.add(8).getInt() == 0 ? 1 : 0; }
+	static boolean small(byte a, short b, char c, boolean d, long e, Address f) { f.putLong(a * 3L + b * 5L + c * 7L + (d ? 11 : 13) + e); return a > 0; }
+	@Export(name = "called_back") static int back(Address p, int once) { p.putLong(0); p.add(8).putInt(once & 1); languages(Function.get(Language.class, Calls.class, "each"), 0, p.toLong()); return (once & 1) == 1 ? p.getInt() : p.getInt() > 0 ? 1 : 0; }
+	@Export(name = "called_through_an_address") static boolean through(Address p, byte a, short b, char c, boolean d, long e) { var f = (Address) (Object) Function.get(Small.class, Calls.class, "small"); return ((Small) (Object) f).take(a, b, c, d, e, p); }
+
 	@Export(name = "process") static int process() { return pid(); }
 	@Export(name = "measured") static int measured(Address p, int n) { n &= 255; for (int i = 0; i < n; i++) p.add(i * 2).putChar('x'); p.add(n * 2).putChar('\0'); return length(p); }
 	@Export(name = "scaled_by_c") static int scale(int a, int b) { return scaled(a, b, 7); }
