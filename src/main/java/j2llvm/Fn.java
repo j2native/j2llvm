@@ -26,26 +26,32 @@ final class Fn extends Calls {
 	@Override int params() { return params; }
 
 	String text() {
-		handlers.values().forEach(this::stops);
+		if (!w.heap) handlers.values().forEach(this::stops);
 		for (var e : code) if (e instanceof LineNumber l) { line = l.line(); break; }
-		if (m.is(AccessFlag.SYNCHRONIZED)) throw new Refusal(Rule.IDENTITY, "synchronized");
+		if (m.is(AccessFlag.SYNCHRONIZED) && !w.heap) throw new Refusal(Rule.IDENTITY, "synchronized");
 		var r = c.layout.of(desc.returnType(), m.key() + "#r"); var sig = new StringJoiner(", "); if (r != null && object(r)) sig.add("ptr noalias %ret");
 		var stored = code.stream().filter(e -> e instanceof StoreInstruction s && s.typeKind() == TypeKind.REFERENCE).map(e -> ((StoreInstruction) e).slot()).collect(Collectors.toSet());
 		int k = 0;
 		if (!isStatic) {
-			sig.add("ptr %this"); var t = c.layout.ref(m.owner(), c.flows.get(m.key() + "#this")); k = 1;
-			if (object(t)) { lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); } else parameter(0, t, "%this", stored.contains(0));
+			sig.add(w.heap ? "ptr nonnull %this" : "ptr %this"); var t = c.layout.ref(m.owner(), c.flows.get(m.key() + "#this")); k = 1;
+			if (object(t)) { lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); } else parameter(0, w.heap ? t.fresh(true) : t, "%this", stored.contains(0));
 		}
 		for (int i = 0; i < desc.parameterCount(); i++) {
 			var t = c.layout.of(desc.parameterType(i), m.key() + "#" + i); sig.add(t.ll + " %p" + i); parameter(k, t, "%p" + i, stored.contains(k)); k += t.wide() ? 2 : 1;
 		}
+		if (w.heap && m.named(Compiler.EXPORT) != null && c.late(m.owner())) begun(m.owner());          // C starts here, so nobody before has used this class
+		var tries = w.heap ? whole.exceptionHandlers() : List.<ExceptionCatch>of(); var inside = new LinkedHashSet<ExceptionCatch>();
 		for (var e : code) switch (e) {
 			case LineNumber l -> line = l.line();
-			case LabelTarget t -> label(t.label());
+			case LabelTarget t -> {
+				label(t.label()); if (tries.isEmpty()) break;
+				inside.removeIf(h -> h.tryEnd().equals(t.label())); tries.stream().filter(h -> h.tryStart().equals(t.label()) && !h.tryEnd().equals(t.label())).forEach(inside::add); around = tries.stream().filter(inside::contains).toList();
+			}
 			case Instruction i when open -> { var f = compared; compared = null; instruction(i, f); here.clear(); }
 			default -> { }
 		}
-		var out = new StringBuilder("define internal " + (r == null || object(r) ? "void" : r.ll) + " " + m.symbol() + "(" + sig + ") " + (m.owner().equals("j2llvm/rt/Stop") ? "#1" : "#0") + " {\n");
+		var gives = r == null || object(r) ? null : r.ll; var takes = m.key().startsWith(HEAP + ".take(");
+		var out = new StringBuilder("define internal " + (takes ? "noalias nonnull align 8 ptr" : fails(c, m) ? both(gives) : gives == null ? "void" : gives) + " " + m.symbol() + "(" + sig + ") " + (m.owner().equals("j2llvm/rt/Stop") || m.key().startsWith(RAISE + ".uncaught(") ? "#1" : takes ? "#2" : "#0") + " {\n");
 		slots.forEach((n, t) -> out.append("  ").append(n).append(" = alloca ").append(t).append('\n'));
 		blocks.forEach((n, s) -> out.append("  ").append(n).append(" = alloca [").append(s).append(" x i8], align 8\n"));
 		return out.append(body).append("}\n\n").toString();
@@ -74,12 +80,14 @@ final class Fn extends Calls {
 	private String place(Label l, String slot) { return m.key() + "#" + whole.labelToBci(l) + slot; }
 	private String name(Label l) { return names.computeIfAbsent(l, _ -> "L" + names.size()); }
 	private void label(Label l) {
-		here.add(l); var f = frames.get(l); if (f == null || handlers.containsKey(l)) return;
+		here.add(l); var f = frames.get(l); if (f == null || !w.heap && handlers.containsKey(l)) return;
 		if (open) { settle(); meets(l); end("br label %" + name(l)); }
+		if (w.heap && c.flows.get(place(l, "!")).isEmpty()) return;          // nobody comes here, as far as is known by now
 		mark(name(l)); locals.clear(); stack.clear(); int k = 0;
 		for (var v : f.locals()) {
 			var t = type(v, l, "l" + k);
 			if (t != null) {
+				if (w.heap && k == 0 && !isStatic && t.cls != null) t = t.fresh(true);
 				if (object(t) && t.site == 0) { if (!lent.containsKey(k)) block("l" + k, t.size); t = t.from(k == 0 && starts ? Ty.THIS : k); } locals.put(k, t);
 			} k += t != null && t.wide() ? 2 : 1;
 		}
@@ -93,7 +101,7 @@ final class Fn extends Calls {
 	}
 	/** Checks one way into a label against what the code after the label expects. */
 	private void meets(Label l) {
-		var f = frames.get(l); int k = 0;
+		var f = frames.get(l); int k = 0; if (w.heap) c.flows.add(place(l, "!"), Set.of("!"));
 		for (var v : f.locals()) {
 			var now = locals.get(k);
 			if (now != null && now.cls != null) c.flows.add(place(l, "l" + k), now.can);
@@ -107,6 +115,15 @@ final class Fn extends Calls {
 			if (t.cls != null && t.site == 0) fits(stack.get(i), t.cls, "where two ways meet");
 		}
 		moved.merge(l, stack.stream().map(t -> t.fresh).toList(), (a, b) -> IntStream.range(0, a.size()).mapToObj(i -> a.get(i) && b.get(i)).toList());
+	}
+	@Override String result() { var d = desc.returnType(); var r = d.equals(ConstantDescs.CD_void) ? null : c.layout.of(d, m.key() + "#r"); return r == null ? null : r.ll; }
+	@Override void caught(Label l, String x, Set<String> can) {
+		int k = 0; c.flows.add(place(l, "!"), Set.of("!")); c.flows.add(place(l, "s0"), can);
+		for (var v : frames.get(l).locals()) {
+			var now = locals.get(k); if (now != null && now.cls != null) c.flows.add(place(l, "l" + k), now.can);
+			k += v == StackMapFrameInfo.SimpleVerificationTypeInfo.LONG || v == StackMapFrameInfo.SimpleVerificationTypeInfo.DOUBLE ? 2 : 1;
+		}
+		ln("store ptr " + x + ", ptr " + slot("s0", "ptr")); end("br label %" + name(l));
 	}
 	/** The type that the stack map gives, with the classes that came along any way into the label. */
 	private Ty type(StackMapFrameInfo.VerificationTypeInfo v, Label l, String slot) {
@@ -129,7 +146,8 @@ final class Fn extends Calls {
 	private void instruction(Instruction e, String[] floats) {
 		switch (e) {
 			case ConstantInstruction i when i.typeKind() == TypeKind.REFERENCE -> {
-				if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(c.layout.ref(World.STRING, Set.of(World.STRING)).text(s), c.data.text(s.intern())); else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object");
+				if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(c.layout.ref(World.STRING, Set.of(World.STRING)).text(s).fresh(w.heap), c.data.text(s.intern()));
+				else if (w.heap && i.constantValue() instanceof ClassDesc d) { var k = World.name(d); push(c.layout.ref("java/lang/Class", Set.of("java/lang/Class")).text(k).fresh(true), c.image.described(k)); } else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object");
 			}
 			case ConstantInstruction i -> push(of(i.typeKind()), Data.literal(i.constantValue()));
 			case LoadInstruction i when i.typeKind() == TypeKind.REFERENCE -> load(i.slot());
@@ -150,6 +168,12 @@ final class Fn extends Calls {
 			case NewObjectInstruction i -> make(i.className().asInternalName(), here);
 			case TypeCheckInstruction i -> { var to = World.name(i.type().asSymbol()); if (i.opcode() == Opcode.CHECKCAST) cast(to); else test(to); }
 			case ArrayLoadInstruction i -> element(i);
+			case ArrayStoreInstruction i when w.heap -> write(i.typeKind());
+			case NewPrimitiveArrayInstruction i when w.heap -> array("[" + i.typeKind().upperBound().descriptorString(), num());
+			case NewReferenceArrayInstruction i when w.heap -> array("[" + i.componentType().asSymbol().descriptorString(), num());
+			case NewMultiArrayInstruction i when w.heap -> arrays(i.arrayType().asSymbol().descriptorString(), i.dimensions());
+			case MonitorInstruction _ when w.heap -> sure(pop());          // there is one thread
+			case ThrowInstruction _ when w.heap -> { var v = pop(); sure(v); if (open) raise(v); }
 			case ArrayStoreInstruction _ -> throw new Refusal(Rule.ARRAY, "an element is stored");
 			case NewPrimitiveArrayInstruction i -> throw new Refusal(Rule.ARRAY, i.typeKind().upperBound().displayName() + "[]");
 			case NewReferenceArrayInstruction i -> throw new Refusal(Rule.ARRAY, World.dotted(i.componentType().asInternalName()) + "[]");
@@ -173,7 +197,7 @@ final class Fn extends Calls {
 		else if (n.endsWith("NULL")) {
 			var v = pop();
 			if (World.ADDRESS.equals(v.t().cls) && w.strict(m.owner())) throw new Refusal(Rule.POINTER, "an Address is compared with null");
-			yes = switch (w.kind(v.t())) { case NULL -> "true"; case VALUE, THROWN -> "false"; default -> let("icmp eq ptr " + v.v() + ", null"); };
+			yes = switch (w.kind(v.t())) { case NULL -> "true"; case VALUE, THROWN -> "false"; case OBJECT -> v.t().fresh ? "false" : let("icmp eq ptr " + v.v() + ", null"); default -> let("icmp eq ptr " + v.v() + ", null"); };
 			not = n.equals("IFNONNULL");
 		}
 		else yes = condition(n, floats);
@@ -186,9 +210,9 @@ final class Fn extends Calls {
 	}
 
 	private void giveBack(TypeKind k) {
-		if (k == TypeKind.VOID) { end("ret void"); return; }
-		var v = pop(); var t = v.t(); if (k != TypeKind.REFERENCE) { end("ret " + t.ll + " " + v.v()); return; }
-		var to = World.name(desc.returnType()); fits(t, to, "as a result"); if (!object(t)) { flows(m.key() + "#r", t); end("ret ptr " + v.v()); return; }
+		if (k == TypeKind.VOID) { done(null, null); return; }
+		var v = pop(); var t = v.t(); if (k != TypeKind.REFERENCE) { done(t.ll, v.v()); return; }
+		var to = World.name(desc.returnType()); fits(t, to, "as a result"); if (!object(t)) { flows(m.key() + "#r", t); done("ptr", v.v()); return; }
 		if (changing(t) && !t.fresh && t.from < params) throw shared(t, "given back to the caller, who has it already");
 		flows(m.key() + "#r", t); copy("%ret", v.v(), t.size); end("ret void");
 	}
@@ -197,7 +221,8 @@ final class Fn extends Calls {
 		var n = op.name(); var top = n.startsWith("DUP2") || n.equals("POP2") ? 2 : 1; var under = n.endsWith("X2") ? 2 : n.endsWith("X1") || n.equals("SWAP") ? 1 : 0;
 		var a = take(top); var b = take(under); if (n.startsWith("POP")) return;
 		if (under == 0) {
-			for (var v : a) push(v.t().site != 0 ? v.t() : v.t().fresh(false), v.v()); for (var v : a) push(v.t().site != 0 ? v.t() : v.t().fresh(false), v.v()); return;
+			for (int twice = 0; twice < 2; twice++) for (var v : a) push(v.t().site != 0 || !object(v.t()) ? v.t() : v.t().fresh(false), v.v());
+			return;
 		}
 		var all = new ArrayList<>(a); all.addAll(b); if (!n.equals("SWAP")) all.addAll(a);
 		for (var v : all) if (object(v.t())) {

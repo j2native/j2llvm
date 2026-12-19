@@ -12,5 +12,16 @@ public final class Posix {
     /** {@code extern ssize_t write(int __fd, const void *__buf, size_t __n)} - unistd.h:378 */
     @Import(name = "write") public static native long write(int __fd, Address __buf, long __n);
 
+    /** {@code extern void *mmap(void *__addr, size_t __len, int __prot, int __flags, int __fd, __off_t __offset)} - mman.h:57 */
+    @Import(name = "mmap") public static native Address mmap(Address __addr, long __len, int __prot, int __flags, int __fd, long __offset);
+
+    /** {@code extern void _exit(int __status)} - unistd.h:624 */
+    @Import(name = "_exit") public static native void _exit(int __status);
+
+    public static final int STDOUT_FILENO = 1; // int, unistd.h:211
     public static final int STDERR_FILENO = 2; // int, unistd.h:212
+    public static final int PROT_READ = 1; // int, mman-linux.h:32
+    public static final int PROT_WRITE = 2; // int, mman-linux.h:33
+    public static final int MAP_PRIVATE = 2; // int, mman-linux.h:43
+    public static final int MAP_ANONYMOUS = 32; // int, mman-linux.h:55
 }

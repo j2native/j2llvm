@@ -92,5 +92,47 @@ public final class TString implements Comparable<String>, CharSequence {
 		if (n < 0) throw new IllegalArgumentException("count is negative: " + n); if (n == 1) return me(); var k = length(); if (k == 0 || n == 0) return ""; if (n > Integer.MAX_VALUE / k) throw new OutOfMemoryError("Required length exceeds implementation limit");
 		var r = text(k * n); for (int i = 0; i < n; i++) copy(me(), 0, r, i * k, k); return r;
 	}
+	public String replace(CharSequence what, CharSequence with) { return TTexts.replace(me(), what.toString(), with.toString()); }
+	public String toUpperCase() { return TTexts.cased(me(), true); }
+	public String toLowerCase() { return TTexts.cased(me(), false); }
+	public String[] split(String by) { return TTexts.split(me(), by, 0); }
+	public String[] split(String by, int limit) { return TTexts.split(me(), by, limit); }
+	public char[] toCharArray() { var r = new char[length()]; getChars(0, r.length, r, 0); return r; }
+	public void getChars(int from, int to, char[] into, int at) {
+		if (from < 0 || from > to || to > length()) throw new StringIndexOutOfBoundsException("begin " + from + ", end " + to + ", length " + length()); if (at < 0 || at > into.length - (to - from)) throw new ArrayIndexOutOfBoundsException("offset " + at + ", count " + (to - from) + ", length " + into.length);
+		j2n.Address.moveMemoryBlock(address(this).add(8 + from * 2L), address(into).add(8 + at * 2L), (to - from) * 2);
+	}
+	public String intern() { throw new UnsupportedOperationException("String.intern"); }
+
+	/** What the compiler calls for new String(...). */
+	static String make() { return text(0); }
+	static String make(String s) { return part(s, 0, s.length()); }
+	static String make(StringBuilder s) { return s.toString(); }
+	static String make(char[] s) { return make(s, 0, s.length); }
+	static String make(char[] s, int from, int n) {
+		if (from < 0 || n < 0 || from > s.length - n) throw new StringIndexOutOfBoundsException("offset " + from + ", count " + n + ", length " + s.length);
+		var r = text(n); j2n.Address.moveMemoryBlock(address(s).add(8 + from * 2L), address(r).add(8), n * 2); return r;
+	}
+	/** What the compiler makes of "a" + b: null is a text like any other there. */
+	static String joined(String a, String b) { return joined(a, b, "", ""); }
+	static String joined(String a, String b, String c) { return joined(a, b, c, ""); }
+	static String joined(String a, String b, String c, String d) {
+		a = some(a); b = some(b); c = some(c); d = some(d); int x = a.length(), y = b.length(), z = c.length(), n = d.length(); var r = text(x + y + z + n);
+		copy(a, 0, r, 0, x); copy(b, 0, r, x, y); copy(c, 0, r, x + y, z); copy(d, 0, r, x + y + z, n); return r;
+	}
+	private static String some(String s) { return s == null ? "null" : s; }
+	public static String valueOf(Object o) { return o == null ? "null" : o.toString(); }
+	public static String valueOf(int v) { return Integer.toString(v); }
+	public static String valueOf(long v) { return Long.toString(v); }
+	public static String valueOf(char v) { return Character.toString(v); }
+	public static String valueOf(boolean v) { return v ? "true" : "false"; }
+	public static String valueOf(double v) { return Double.toString(v); }
+	public static String valueOf(float v) { return Float.toString(v); }
+	public static String valueOf(char[] v) { return new String(v); }
+	public static String valueOf(char[] v, int from, int n) { return new String(v, from, n); }
+	public static String copyValueOf(char[] v) { return new String(v); }
+	public static String join(CharSequence by, CharSequence... all) { var r = new StringBuilder(); for (int i = 0; i < all.length; i++) { if (i > 0) r.append(by); r.append(all[i]); } return r.toString(); }
+	public static String join(CharSequence by, Iterable<? extends CharSequence> all) { var r = new StringBuilder(); var first = true; for (var s : all) { if (!first) r.append(by); first = false; r.append(s); } return r.toString(); }
+
 	public String replace(char a, char b) { if (a == b || indexOf(a) < 0) return me(); var r = part(me(), 0, length()); for (int i = 0; i < length(); i++) if (at(r, i) == a) put(r, i, b); return r; }
 }

@@ -30,7 +30,7 @@ Calls.java|"min", "minimum"|"min", "maximum"|Math.min of floats
 Statics.java|bad.put(c, why);|bad.put(c, "");|start-up code that fails or has effects
 Emit.java|if (a == Kind.POINTER && b != a)|if (false)|an Address taken for an object
 Data.java|return s == s.intern() ?|return true ?|a string made while compiling is taken for a literal
-../tjdk/java/lang/TTables.java|step == 1 ¦¦ moves(to, last + 1, 0)|true|runs of letters that change case
+../tjdk/java/lang/TTables.java|% step == 0|% step >= 0|runs of letters that change case
 ../tjdk/java/lang/TString.java|if (a == null ¦¦ b == null) return false;||a null string in a record
 ../tjdk/java/lang/TString.java|h = 31 * h|h = 33 * h|the hash of a string
 ../j2n/Names.java|if (tag == 5 ¦¦ tag == 6) i++;||a class with TeaVM's names that holds a long

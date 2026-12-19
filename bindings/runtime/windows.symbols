@@ -1,3 +1,15 @@
 GetStdHandle
 WriteFile
+VirtualAlloc
+ExitProcess
+GetCommandLineW
+GetEnvironmentVariableW
+GetLastError
+QueryPerformanceCounter
+QueryPerformanceFrequency
+GetSystemTimeAsFileTime
+STD_OUTPUT_HANDLE
 STD_ERROR_HANDLE
+MEM_COMMIT
+MEM_RESERVE
+PAGE_READWRITE

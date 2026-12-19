@@ -1,9 +1,21 @@
 package tjdk.java.lang;
 
+import j2llvm.rt.Here;
+
 /** What java.lang.Character needs the Unicode tables for. Its other methods come from the JDK's own class file. */
-public final class TCharacter {
+public final class TCharacter implements Comparable<Character> {
 	private final char value;
 	private TCharacter(char value) { this.value = value; }
+
+	public static Character valueOf(char c) { return c < 128 ? (Character) Here.small(c) : (Character) (Object) new TCharacter(c); }
+	public char charValue() { return value; }
+	@Override public boolean equals(Object o) { return o instanceof Character c && c.charValue() == value; }
+	@Override public int hashCode() { return value; }
+	@Override public int compareTo(Character o) { return value - o.charValue(); }
+	@Override public String toString() { return toString(value); }
+	public static String toString(char c) { var s = Here.text(1); TString.put(s, 0, c); return s; }
+	public static String toString(int c) { if (c >>> 16 == 0) return toString((char) c); if (c >>> 16 > 16) throw new IllegalArgumentException("Not a valid Unicode code point: 0x" + Integer.toHexString(c).toUpperCase()); var s = Here.text(2); TString.put(s, 0, Character.highSurrogate(c)); TString.put(s, 1, Character.lowSurrogate(c)); return s; }
+	public static char[] toChars(int c) { return toString(c).toCharArray(); }
 
 	public static boolean isWhitespace(char c) { return isWhitespace((int) c); }
 	public static boolean isWhitespace(int c) { return c < 128 ? c == ' ' || c >= 9 && c <= 13 || c >= 28 && c <= 31 : TTables.in(TTables.SPACE, c); }

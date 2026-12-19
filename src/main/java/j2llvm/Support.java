@@ -38,7 +38,7 @@ final class Support {
 		var probe = missing.contains(PROBE) || missing.contains("__chkstk");
 		if (wanted.isEmpty() && !probe) return null;
 		var ir = new StringBuilder();
-		if (!wanted.isEmpty()) ir.append(new Compiler(List.of(own("Memory")), target, false, wanted).compile()); else ir.append("target triple = \"").append(target.triple).append("\"\n");
+		if (!wanted.isEmpty()) ir.append(new Compiler(List.of(own("Memory")), target, false, false, wanted).compile()); else ir.append("target triple = \"").append(target.triple).append("\"\n");
 		if (probe) for (var l : target.arm() ? ARM64 : X64) ir.append("module asm \"").append(l).append("\"\n");
 		return ir.toString();
 	}

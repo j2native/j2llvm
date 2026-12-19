@@ -3,7 +3,7 @@ package j2llvm;
 import module java.base;
 
 /** Java's arithmetic, exactly: it wraps, shift counts are masked, x / 0 stops, MIN_VALUE / -1 does not, and float to int saturates. */
-abstract class Arith extends Emit {
+abstract class Arith extends Raising {
 	String[] compared;          // the operands of a float comparison, when the next instruction is the branch on it
 
 	Arith(Compiler c, Method m) { super(c, m); }
@@ -13,7 +13,7 @@ abstract class Arith extends Emit {
 	void operator(OperatorInstruction o) {
 		var n = o.opcode().name(); var t = of(o.typeKind());
 		if (n.contains("CMP")) { compare(n); return; }
-		if (n.equals("ARRAYLENGTH")) { var a = num(); exists(a); push(Ty.I32, let("load i32, ptr " + a)); return; }
+		if (n.equals("ARRAYLENGTH")) { var v = pop(); var a = v.v(); if (!v.t().fresh) exists(a); push(Ty.I32, let("load i32, ptr " + (w.heap ? at(a, 4) : a))); return; }
 		var op = n.substring(1);
 		if (op.equals("NEG")) { var a = num(); push(t, let(t.real() ? "fneg " + t.ll + " " + a : "sub " + t.ll + " 0, " + a)); return; }
 		var b = num(); var a = num();

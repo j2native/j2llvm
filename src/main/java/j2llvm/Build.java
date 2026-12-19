@@ -6,7 +6,7 @@ import module java.base;
 public final class Build {
 	public Target target = Target.WINDOWS_X64;
 	public String cpu, entry, level = "2";
-	public boolean messages = true, keep;
+	public boolean messages = true, keep, heap;
 	public List<Path> libraries = new ArrayList<>();
 	public PrintStream log = System.err;
 	public String took;
@@ -36,7 +36,7 @@ public final class Build {
 		took = "%d ms: %d to LLVM's text, %d in LLVM, %d linking".formatted((System.nanoTime() - t0) / 1_000_000, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (System.nanoTime() - t2) / 1_000_000);
 	}
 	private Compiler compiler(List<Path> classes) throws IOException {
-		var c = new Compiler(read(classes), target, messages); c.fused |= cpu != null && !cpu.equals("x86-64") && !cpu.equals("x86-64-v2"); c.small = small(level); return c;
+		var c = new Compiler(read(classes), target, messages, heap); c.fused |= cpu != null && !cpu.equals("x86-64") && !cpu.equals("x86-64-v2"); c.small = small(level); return c;
 	}
 	private static Path beside(Path out, String end) { return out.resolveSibling(out.getFileName() + end); }
 	private String start() { return entry == null && target.windows() ? "define i32 @DllMain(ptr %module, i32 %why, ptr %reserved) {\n  ret i32 1\n}\n" : ""; }

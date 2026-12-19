@@ -34,13 +34,14 @@ abstract class Calls extends Pointers {
 	@Override void invoke(Opcode op, String owner, String name, MethodTypeDesc d) {
 		if (owner.equals(World.ADDRESS)) { address(name, d); return; }
 		if (owner.equals("j2llvm/rt/Here")) { here(name); return; }
-		if (owner.startsWith("[")) throw new Refusal(Rule.ARRAY, name + " of an array");
+		if (owner.startsWith("[") && !w.heap) throw new Refusal(Rule.ARRAY, name + " of an array");
 		if (w.function(owner)) { through(op, owner, name, d); return; }
 		var args = new Val[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) args[k] = pop();
 		invoked(op, owner, name, d, op == Opcode.INVOKESTATIC ? null : pop(), args);
 	}
 	@Override void invoked(Opcode op, String owner, String name, MethodTypeDesc d, Val self, Val... args) {
-		var sig = name + d.descriptorString(); if (texts(owner, sig, self, args)) return;
+		var sig = name + d.descriptorString(); if (owner.equals("j2llvm/rt/Sys")) owner += c.target.windows() ? "Windows" : "Linux";
+		if (w.heap) { onHeap(op, owner, name, d, self, args); return; } if (texts(owner, sig, self, args)) return;
 		if (owner.equals("java/util/Objects") && name.equals("requireNonNull")) {          // the message, or the function that would make it, does not matter
 			if (w.kind(args[0].t()) == Kind.NULL) throw new Refusal(Rule.NULL, name); if (w.kind(args[0].t()) == Kind.TEXT) exists(args[0].v());
 			push(args[0].t(), args[0].v()); return;
@@ -68,6 +69,46 @@ abstract class Calls extends Pointers {
 		}
 		var target = w.resolve(owner, sig); if (target == null && w.ours.contains(owner)) throw new Refusal(Rule.LIBRARY, World.dotted(owner) + "." + name);
 		if (op == Opcode.INVOKESTATIC || op == Opcode.INVOKESPECIAL || target != null && (target.is(AccessFlag.PRIVATE) || target.is(AccessFlag.FINAL))) direct(target, d, null, self, args); else virtual(owner, name, d, self, args);
+	}
+
+	/** A call to a static method of the runtime or of tjdk. */
+	@Override Val call(String owner, String sig, Val... args) {
+		var t = w.resolve(owner, sig); if (t == null) throw new IllegalStateException(owner + "." + sig); direct(t, t.desc(), null, null, args); return t.desc().returnType().equals(ConstantDescs.CD_void) ? null : pop();
+	}
+	@Override void start(String k) { direct(w.resolve(k, "<clinit>()V"), ConstantDescs.MTD_void, null, null); }
+	@Override void fail(String type, String message) {
+		raise(call(RAISE, World.simpleOf(type) + "(Ljava/lang/String;I)Ljava/lang/Throwable;", message == null ? new Val(Ty.NULL, "null") : new Val(c.layout.ref(World.STRING, Set.of(World.STRING)), c.data.text(message.intern())), number(c.place(m, line))));
+	}
+	@Override void last(Val x) { var was = around; around = List.of(); call(RAISE, "uncaught(Ljava/lang/Throwable;)V", x); around = was; }          // what goes wrong there is not for the handlers here
+
+	private void onHeap(Opcode op, String owner, String name, MethodTypeDesc d, Val self, Val[] args) {
+		var sig = name + d.descriptorString(); if (owner.equals("java/lang/System") && name.equals("arraycopy")) { move(args[0], args[1], args[2], args[3], args[4]); return; }
+		if (owner.startsWith("[") && name.equals("clone")) { copied(self); return; }
+		var target = w.resolve(owner, sig); var toC = target != null && target.is(AccessFlag.NATIVE);
+		for (int k = 0; k < args.length; k++) if (args[k].t().cls != null && !(toC && w.kind(args[k].t()) == Kind.NULL)) fits(args[k].t(), World.name(d.parameterType(k)), "passed to " + name);
+		if (name.equals("<init>")) {
+			if (owner.equals(World.STRING)) { text(self.t().site, d, args); return; }
+			if (!owner.equals(World.OBJECT) && !owner.equals(World.RECORD)) { c.allowed(owner, name); direct(here(target, owner, name), d, null, self, args); } if (self.t().site != 0) made(self.t().site, null);
+			return;
+		}
+		if (op == Opcode.INVOKESTATIC) {
+			if (owner.equals(World.ENUM) && name.equals("valueOf") && args[0].t().text != null) { constant(args[0].t().text, args[1]); return; }
+			c.allowed(here(target, owner, name).owner(), name); begin(target.owner()); direct(target, d, null, null, args); return;
+		}
+		if (w.kind(self.t()) == Kind.NULL) { var r = c.layout.of(d.returnType(), ""); sure(self); end("unreachable"); mark("U" + tmp++); if (r != null) push(r, r.ll.equals("ptr") ? "null" : r.real() ? "0.0" : "0"); return; }
+		if (name.equals("getClass") && args.length == 0) { push(self.t(), self.v()); here("type"); return; } if (op != Opcode.INVOKESPECIAL) sure(self);
+		if (op == Opcode.INVOKESPECIAL) direct(here(target, owner, name), d, null, self, args); else virtual(owner, name, d, self, args);
+	}
+	private Method here(Method t, String owner, String name) { if (t == null) throw new Refusal(Rule.TJDK, World.dotted(owner) + "." + name); return t; }
+	/** A string is made by a static method of our own String, 'make' with the parameters of the constructor; whoever held the unfinished one gets the result. */
+	private void text(int site, MethodTypeDesc d, Val[] args) {
+		var s = d.changeReturnType(ConstantDescs.CD_String); var t = here(w.resolve(World.STRING, "make" + s.descriptorString()), World.STRING, "<init>"); direct(t, s, null, null, args); var v = pop();
+		for (int i = 0; i < stack.size(); i++) if (stack.get(i).site == site) replace(i, v.t().fresh(true), v.v());
+	}
+	/** The constant of an enum by its name: javac asks with the class, which is known. */
+	private void constant(String type, Val name) {
+		invoked(Opcode.INVOKESTATIC, type, "values", MethodTypeDesc.of(World.desc(type).arrayType()), null); var all = pop();
+		push(c.layout.ref(type, c.flows.get("[" + World.desc(type).descriptorString() + "[]")).fresh(true), call(World.ENUM, "find([Ljava/lang/Enum;Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Enum;", all, name, new Val(c.layout.ref("java/lang/Class", Set.of("java/lang/Class")).fresh(true), c.image.described(type))).v());
 	}
 
 	/** Calls on strings: there is no object around them here, and null is allowed where Java allows it. */
@@ -111,7 +152,8 @@ abstract class Calls extends Pointers {
 		var f = t.is(AccessFlag.NATIVE) ? c.imported(t) : t.symbol(); if (!t.is(AccessFlag.NATIVE)) c.need(t, this);
 		if (held) {
 			ln("call void " + f + list); push(r.fresh(changing(r)), out);
-		} else if (r == null) ln("call void " + f + list); else { push(r, let("call " + r.ll + " " + f + list)); if (t.is(AccessFlag.NATIVE)) narrowed(d.returnType()); }
+		} else if (w.heap && !t.is(AccessFlag.NATIVE)) { var v = tried(t, r == null ? null : r.ll, f + list); if (r != null) push(r, v); }
+		else if (r == null) ln("call void " + f + list); else { push(r, let("call " + r.ll + " " + f + list)); if (t.is(AccessFlag.NATIVE)) narrowed(d.returnType()); }
 	}
 	/** C leaves the upper bits of a small result undefined. */
 	private void narrowed(ClassDesc d) { if (stack.getLast() == Ty.I32) convert(TypeKind.INT, d.equals(ConstantDescs.CD_boolean) ? TypeKind.BYTE : TypeKind.from(d)); }
@@ -138,6 +180,7 @@ abstract class Calls extends Pointers {
 		targets.values().forEach(t -> { if (c.banned(t) == null) can.addAll(c.flows.get(t.key() + "#r")); });
 		var r = d.returnType().isPrimitive() ? c.layout.of(d.returnType(), "") : c.layout.ref(World.name(d.returnType()), can);
 		var bad = targets.values().stream().map(c::banned).filter(java.util.Objects::nonNull).toList();
+		if (targets.isEmpty() && w.heap) { end("unreachable"); mark("U" + tmp++); if (r != null) push(r, r.ll.equals("ptr") ? "null" : r.real() ? "0.0" : "0"); return; }
 		if (targets.isEmpty()) {
 			var t = w.resolve(owner, sig);
 			if (t != null && c.banned(t) != null && !w.isInterface(owner) && !owner.equals(World.OBJECT)) throw c.banned(t);
@@ -146,7 +189,7 @@ abstract class Calls extends Pointers {
 			if (r != null) push(r, r.ll.equals("ptr") ? "null" : r.real() ? "0.0" : "0");
 			return;
 		}
-		if (bad.size() == targets.size()) throw bad.getFirst();
+		if (bad.size() == targets.size() || w.heap && !bad.isEmpty()) throw bad.getFirst(); if (w.heap) { choose(targets, d, r, self, args); return; }
 		if (targets.values().stream().map(Method::key).distinct().count() == 1) { direct(targets.firstEntry().getValue(), d, null, self, args); return; }
 		var id = classOf(self.v()); var n = tmp++; var out = r != null && object(r) ? fresh(r.size) : null; var depth = stack.size(); var arms = new StringBuilder();
 		targets.forEach((k, t) -> arms.append(" i32 ").append(w.id(k)).append(", label %V").append(n).append('_').append(w.id(k)));
@@ -158,6 +201,18 @@ abstract class Calls extends Pointers {
 			}
 		});
 		mark("V" + n + "_end"); while (stack.size() > depth) stack.removeLast(); if (r != null) stack.add(r.fresh(changing(r)));
+	}
+
+	/** One arm for each method, however many classes lead to it. */
+	private void choose(Map<String, Method> targets, MethodTypeDesc d, Ty r, Val self, Val[] args) {
+		var arms = new LinkedHashMap<String, List<String>>(); targets.forEach((k, t) -> arms.computeIfAbsent(t.key(), _ -> new ArrayList<>()).add(k)); var n = tmp++; var depth = stack.size();
+		if (arms.size() == 1) { direct(targets.values().iterator().next(), d, null, self, args); return; }
+		var cases = new StringBuilder(); var i = 0; for (var a : arms.values()) { for (var k : a) cases.append(" i32 ").append(w.id(k)).append(", label %V").append(n).append('_').append(i); i++; }
+		ln("switch i32 " + classOf(self.v()) + ", label %V" + n + "_none [" + cases + " ]"); mark("V" + n + "_none"); ln("unreachable"); i = 0;
+		for (var a : arms.values()) {
+			mark("V" + n + "_" + i++); while (stack.size() > depth) stack.removeLast(); direct(targets.get(a.getFirst()), d, null, new Val(self.t().as(a.getFirst(), new TreeSet<>(a)), self.v()), args); ln("br label %V" + n + "_end");
+		}
+		mark("V" + n + "_end"); while (stack.size() > depth) stack.removeLast(); if (r != null) stack.add(r);
 	}
 
 	/** Methods of the JDK that need no body of their own here. */
@@ -180,6 +235,7 @@ abstract class Calls extends Pointers {
 			var r = args[0].t(); var f3 = "llvm.fma." + (r.wide() ? "f64" : "f32"); c.declare(f3, r.ll, r.ll + ", " + r.ll + ", " + r.ll);
 			push(r, let("call " + r.ll + " @" + f3 + "(" + Arrays.stream(args).map(a -> r.ll + " " + a.v()).collect(Collectors.joining(", ")) + ")")); return true;
 		}
+		if (w.heap) return false;
 		if (World.BOXES.contains(t.owner()) && t.name().equals("valueOf") && args.length == 1 && args[0].t().cls == null) {
 			w.make(t.owner());
 			var box = c.layout.ref(t.owner(), Set.of(t.owner()));

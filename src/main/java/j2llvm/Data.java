@@ -10,8 +10,9 @@ final class Data {
 
 	Data(World w, Layout layout, Flows flows) { this.w = w; this.layout = layout; this.flows = flows; statics = new Statics(w); }
 
-	private String global(List<Part> parts) {
-		var text = parts.stream().map(Part::type).collect(Collectors.joining(", ", "<{ ", " }>")) + parts.stream().map(p -> p.type() + " " + p.value()).collect(Collectors.joining(", ", " <{ ", " }>"));
+	static String text(List<Part> parts) { return parts.stream().map(Part::type).collect(Collectors.joining(", ", "<{ ", " }>")) + parts.stream().map(p -> p.type() + " " + p.value()).collect(Collectors.joining(", ", " <{ ", " }>")); }
+	String global(List<Part> parts) {
+		var text = text(parts);
 		return names.computeIfAbsent(SAME + text, this::global);
 	}
 	private String global(String what) { var n = "@d" + globals.size(); globals.put(n, what); return n; }
@@ -63,11 +64,11 @@ final class Data {
 			case POINTER -> throw new Refusal(Rule.POINTER, what); default -> throw new Refusal(Rule.STRING, what);
 		};
 	}
-	private static Part gap(int n) { return new Part("[" + n + " x i8]", "zeroinitializer"); }
-	private static Object read(Object o, String key, String what) {
+	static Part gap(int n) { return new Part("[" + n + " x i8]", "zeroinitializer"); }
+	Object read(Object o, String key, String what) {
 		var dot = key.lastIndexOf('.');
 		try {
-			var f = Class.forName(World.dotted(key.substring(0, dot)), false, o.getClass().getClassLoader()).getDeclaredField(key.substring(dot + 1));
+			var f = Class.forName(w.real(key.substring(0, dot)), false, o.getClass().getClassLoader()).getDeclaredField(key.substring(dot + 1));
 			f.setAccessible(true);
 			return f.get(o);
 		}

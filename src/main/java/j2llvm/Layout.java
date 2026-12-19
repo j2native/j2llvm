@@ -20,7 +20,8 @@ final class Layout {
 		if (!open.add(c))
 			throw new Refusal(Rule.ITSELF, w.title(c), Stream.concat(open.stream().dropWhile(k -> !k.equals(c)), Stream.of(c)).map(w::title).collect(Collectors.joining(" holds ")));
 		try {
-			if (w.isEnum(c)) r.put(World.ENUM + ".ordinal", new Place(4, 4, Ty.I32));
+			if (w.heap) for (var k : parents(c)) tight(k, r);
+			else if (w.isEnum(c)) r.put(World.ENUM + ".ordinal", new Place(4, 4, Ty.I32));
 			else for (var k : parents(c)) for (var f : w.fields(k).toList()) {
 				var name = k + "." + f.fieldName().stringValue(); var t = of(f.fieldTypeSymbol(), name); int size = width(t), step = Math.min(size, 8);
 				r.put(name, new Place((end(r) + step - 1) / step * step, size, t));
@@ -28,6 +29,14 @@ final class Layout {
 		} finally { open.remove(c); }
 		places.put(c, r); return r;
 	}
+	/** The fields of one class on the heap, ordered so that no room is lost: a small one first when the last place ended in the middle of eight bytes. */
+	private void tight(String k, SequencedMap<String, Place> r) {
+		var small = new ArrayList<FieldModel>(); var wide = new ArrayList<FieldModel>(); w.fields(k).forEach(f -> (width(of(f.fieldTypeSymbol(), "")) == 4 ? small : wide).add(f));
+		if (end(r) % 8 != 0 && !small.isEmpty()) wide.addFirst(small.removeFirst()); wide.addAll(small);
+		for (var f : wide) { var name = k + "." + f.fieldName().stringValue(); var t = of(f.fieldTypeSymbol(), name); var size = width(t); r.put(name, new Place((end(r) + size - 1) / size * size, size, t)); }
+	}
+	/** The bytes an object of this class takes on the heap. */
+	int size(String c) { return (end(of(c)) + 7) / 8 * 8; }
 	private static int end(SequencedMap<String, Place> r) { return r.isEmpty() ? 4 : r.lastEntry().getValue().at() + r.lastEntry().getValue().size(); }
 	private List<String> parents(String c) { var r = new ArrayList<String>(); for (var k = c; k != null; k = w.superOf(k)) r.addFirst(k); return r; }
 	int width(Ty t) { return w.kind(t) == Kind.VALUE ? t.size : t.ll.equals("ptr") || t.wide() ? 8 : 4; }

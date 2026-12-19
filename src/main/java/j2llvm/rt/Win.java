@@ -15,5 +15,33 @@ public final class Win {
     /** {@code WINBOOL WriteFile(HANDLE hFile, LPCVOID lpBuffer, DWORD nNumberOfBytesToWrite, LPDWORD lpNumberOfBytesWritten, LPOVERLAPPED lpOverlapped)} - fileapi.h:214 */
     @Import(name = "WriteFile") public static native int WriteFile(Address hFile, Address lpBuffer, int nNumberOfBytesToWrite, Address lpNumberOfBytesWritten, Address lpOverlapped);
 
+    /** {@code LPVOID VirtualAlloc(LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect)} - memoryapi.h:35 */
+    @Import(name = "VirtualAlloc") public static native Address VirtualAlloc(Address lpAddress, long dwSize, int flAllocationType, int flProtect);
+
+    /** {@code void ExitProcess(UINT uExitCode)} - processthreadsapi.h:28 */
+    @Import(name = "ExitProcess") public static native void ExitProcess(int uExitCode);
+
+    /** {@code LPWSTR GetCommandLineW()} - processenv.h:19 */
+    @Import(name = "GetCommandLineW") public static native Address GetCommandLineW();
+
+    /** {@code DWORD GetEnvironmentVariableW(LPCWSTR lpName, LPWSTR lpBuffer, DWORD nSize)} - processenv.h:63 */
+    @Import(name = "GetEnvironmentVariableW") public static native int GetEnvironmentVariableW(Address lpName, Address lpBuffer, int nSize);
+
+    /** {@code DWORD GetLastError()} - errhandlingapi.h:49 */
+    @Import(name = "GetLastError") public static native int GetLastError();
+
+    /** {@code WINBOOL QueryPerformanceCounter(LARGE_INTEGER *lpPerformanceCount)} - profileapi.h:16 */
+    @Import(name = "QueryPerformanceCounter") public static native int QueryPerformanceCounter(Address lpPerformanceCount);
+
+    /** {@code WINBOOL QueryPerformanceFrequency(LARGE_INTEGER *lpFrequency)} - profileapi.h:17 */
+    @Import(name = "QueryPerformanceFrequency") public static native int QueryPerformanceFrequency(Address lpFrequency);
+
+    /** {@code void GetSystemTimeAsFileTime(LPFILETIME lpSystemTimeAsFileTime)} - sysinfoapi.h:38 */
+    @Import(name = "GetSystemTimeAsFileTime") public static native void GetSystemTimeAsFileTime(Address lpSystemTimeAsFileTime);
+
+    public static final int STD_OUTPUT_HANDLE = -11; // unsigned long, winbase.h:504
     public static final int STD_ERROR_HANDLE = -12; // unsigned long, winbase.h:505
+    public static final int MEM_COMMIT = 4096; // int, winnt.h:5925
+    public static final int MEM_RESERVE = 0x00002000; // int, winnt.h:5926
+    public static final int PAGE_READWRITE = 4; // int, winnt.h:5898
 }

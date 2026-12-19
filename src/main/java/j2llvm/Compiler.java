@@ -12,6 +12,8 @@ public final class Compiler {
 	final Flows flows = new Flows();
 	final Layout layout;
 	final Data data;
+	final Image image;
+	private final List<String> files = new ArrayList<>();          // the source files that exceptions tell of
 	final Target target;
 	final boolean messages;
 	boolean fused;          // the processor multiplies and adds in one step
@@ -27,10 +29,12 @@ public final class Compiler {
 	private final Map<String, String> texts = new LinkedHashMap<>();
 	private final Map<String, Refusal> needing = new HashMap<>();          // methods of tjdk that cannot work in this program: refused where they are called
 
-	public Compiler(List<byte[]> program, Target target, boolean messages) { this(program, target, messages, null); }
+	public Compiler(List<byte[]> program, Target target, boolean messages) { this(program, target, messages, false, null); }
+	public Compiler(List<byte[]> program, Target target, boolean messages, boolean heap) { this(program, target, messages, heap, null); }
 	/** With a set of names: only those functions, and for the linker's eyes only. */
-	Compiler(List<byte[]> program, Target target, boolean messages, Set<String> inner) {
-		this.inner = inner; w = new World(program); layout = new Layout(w, flows); data = new Data(w, layout, flows); this.target = target; fused = target.arm(); this.messages = messages;
+	Compiler(List<byte[]> program, Target target, boolean messages, boolean heap, Set<String> inner) {
+		this.inner = inner; w = new World(program, heap); layout = new Layout(w, flows); data = new Data(w, layout, flows); image = new Image(w, layout, flows, data); data.statics.image = image;
+		this.target = target; fused = target.arm(); this.messages = messages;
 	}
 
 	/** The program as LLVM's text. It is written until nothing new is found: only then is every method, every class and every size known. */
@@ -43,18 +47,36 @@ public final class Compiler {
 			refusals.add(r);
 		}
 		refuse(); var out = new StringBuilder(); long before;
-		do {
-			before = known(); out.setLength(0); refusals.clear(); data.clear(); declares.clear(); texts.clear();
-			for (int i = 0; i < order.size(); i++) out.append(translate(order.get(i)));
-		} while (before != known());
+		do { before = known(); pass(out, exports.values()); } while (before != known());
+		if (w.heap) { w.order(); pass(out, exports.values()); }
 		refuse(); exports.forEach((name, m) -> out.append(export(name, m)));
 
 		var ir = new StringBuilder("target triple = \"" + target.triple + "\"\n\n"); declares.values().forEach(d -> ir.append(d).append('\n')); ir.append('\n');
 		data.globals.forEach((n, v) -> ir.append(n).append(" = ").append(v).append(", align 8\n"));
 		texts.forEach((v, n) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append('\n'));
-		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable null_pointer_is_valid" + (small.isEmpty() ? "" : " " + small) + (inner != null ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { nounwind uwtable cold noinline noreturn }\n").toString();
+		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable null_pointer_is_valid" + (small.isEmpty() ? "" : " " + small) + (inner != null ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { nounwind uwtable cold noinline noreturn }\n"
+			+ (w.heap ? "attributes #2 = { nounwind uwtable noinline willreturn allockind(\"alloc,zeroed\") allocsize(0) \"alloc-family\"=\"j2n\" memory(inaccessiblemem: readwrite) }\n!0 = !{!\"branch_weights\", i32 1048575, i32 1}\n" : "")).toString();
 	}
 	private long known() { return flows.version * 1_000_000L + (order.size() + needing.size()) * 1000L + w.made.size(); }
+	private void pass(StringBuilder out, Collection<Method> exports) {
+		out.setLength(0); refusals.clear(); data.clear(); image.names.clear(); declares.clear(); texts.clear();
+		for (int i = 0; i < order.size(); i++) out.append(translate(order.get(i)));
+		for (var m : exports) if (w.heap && Raising.fails(this, m)) { var u = uncaught(); need(u, null); flows.add(u.key() + "#0", flows.get(m.key() + "#x")); }
+		if (data.globals.containsKey("@files")) data.globals.put("@files", "internal constant " + Data.text(Stream.concat(Stream.of(new Part("i32", w.id(FILES)), new Part("i32", files.size())), files.stream().map(f -> new Part("ptr", data.text(f.intern())))).toList()));
+	}
+	static final String FILES = "[Ljava/lang/String;";
+	private Method uncaught() { return w.resolve(Heaped.RAISE, "uncaught(Ljava/lang/Throwable;)V"); }
+	/** A line of a source file as one number. */
+	int place(Method m, int line) {
+		if (!messages) return 0; var f = w.source(m.owner()); var i = files.indexOf(f); if (i < 0) { i = files.size(); files.add(f); } return i << 16 | Math.min(line, 0xFFFF);
+	}
+	/** Whether a class's start-up code has to run in the program, at its first use. */
+	boolean late(String k) { return !data.statics.why(k).isEmpty(); }
+	/** What a static field holds from the start, or null for nothing and zero. */
+	Object first(String k, FieldModel f) {
+		var v = f.findAttribute(java.lang.classfile.Attributes.constantValue()).map(a -> (Object) a.constant().constantValue()).orElse(null); if (v instanceof String s) return s.intern();
+		return v != null ? v : w.starts(k) ? data.statics.get(k, f.fieldName().stringValue()) : null;
+	}
 	private void refuse() { if (!refusals.isEmpty()) throw new Refused(refusals); }
 
 	private String translate(Method m) {
@@ -101,6 +123,12 @@ public final class Compiler {
 				body.append(d.equals(ConstantDescs.CD_boolean) ? "  %b" + i + " = icmp ne i8 %p" + i + ", 0\n  %x" + i + " = zext i1 %b" + i + " to i32\n" : "  %x" + i + " = " + (d.equals(ConstantDescs.CD_char) ? "zext " : "sext ") + s + " %p" + i + " to i32\n");
 		}
 		var head = "define " + (inner != null ? "hidden " : target.windows() ? "dllexport " : "") + (small == null ? "" : m.desc().returnType().equals(ConstantDescs.CD_char) || m.desc().returnType().equals(ConstantDescs.CD_boolean) ? "zeroext " : "signext ") + (r == null ? "void" : small == null ? r.ll : small) + " @\"" + name + "\"(" + sig + ") #0 {\n" + body;
+		if (w.heap && Raising.fails(this, m)) {
+			var both = Raising.both(r == null ? null : r.ll); head += "  %both = call " + both + " " + m.symbol() + "(" + pass + ")\n  %x = " + (r == null ? "getelementptr i8, ptr %both, i64 0" : "extractvalue " + both + " %both, 1")
+				+ "\n  %ok = icmp eq ptr %x, null\n  br i1 %ok, label %good, label %bad\nbad:\n  call void " + uncaught().symbol() + "(ptr %x)\n  unreachable\ngood:\n";
+			if (r == null) return head + "  ret void\n}\n\n"; head += "  %r = extractvalue " + both + " %both, 0\n";
+			return head + (small == null ? "  ret " + r.ll + " %r\n}\n\n" : "  %n = trunc i32 %r to " + small + "\n  ret " + small + " %n\n}\n\n");
+		}
 		var call = "call " + (r == null ? "void" : r.ll) + " " + m.symbol() + "(" + pass + ")\n"; if (r == null) return head + "  " + call + "  ret void\n}\n\n";
 		return head + "  %r = " + call + (small == null ? "  ret " + r.ll + " %r\n}\n\n" : "  %n = trunc i32 %r to " + small + "\n  ret " + small + " %n\n}\n\n");
 	}
@@ -110,15 +138,18 @@ public final class Compiler {
 	void need(Method m, Emit by) {
 		var need = needing.get(m.key()); if (need != null) throw new Refusal(need);
 		if (reached.containsKey(m.key())) return; var no = banned(m); if (no != null) throw no;
-		data.statics.ready(m.owner(), World.dotted(m.owner()));
+		if (!w.heap) data.statics.ready(m.owner(), World.dotted(m.owner()));
 		reached.put(m.key(), m);
 		order.add(m);
 		callers.put(m.key(), new Caller(by == null ? null : by.m, by == null ? 0 : by.line));
 	}
 	/** Why a library method cannot be used, or null when it can. */
-	Refusal banned(Method m) {
-		var o = m.owner(); var what = World.dotted(o) + "." + m.name();
-		if (o.equals(World.OBJECT) || o.equals(World.ENUM)) return switch (m.name()) {
+	Refusal banned(Method m) { return banned(m.owner(), m.name()); }
+	void allowed(String owner, String name) { var no = banned(owner, name); if (no != null) throw no; }
+	private Refusal banned(String o, String name) {
+		var what = World.dotted(o) + "." + name; w.get(o);
+		if (w.heap) return w.user.contains(o) || w.ours.contains(o) || o.contains("$$L") || o.startsWith("j2llvm/rt/") || o.startsWith("[") || w.isInterface(o) || PURE.contains(o) || o.equals(World.RECORD) || o.equals("java/lang/Number") || w.supers(o).contains(World.THROWABLE) ? null : new Refusal(Rule.TJDK, what);
+		if (o.equals(World.OBJECT) || o.equals(World.ENUM)) return switch (name) {
 			case "ordinal", "compareTo", "name" -> null;
 			case "toString" -> o.equals(World.ENUM) ? null : new Refusal(Rule.STRING, what);
 			case "equals" -> o.equals(World.ENUM) ? null : new Refusal(Rule.IDENTITY, what);
@@ -152,6 +183,6 @@ public final class Compiler {
 		var s = new StringBuilder("[" + bytes.length + " x i8] c\"");
 		for (var b : bytes) s.append(b >= 32 && b < 127 && b != '"' && b != '\\' ? String.valueOf((char) b) : "\\%02X".formatted(b));
 		s.append('"');
-		return runtime("Stop", (target.windows() ? "windows" : "linux") + "(Lj2n/Address;I)V", by) + "(ptr " + texts.computeIfAbsent(s.toString(), _ -> "@m" + texts.size()) + ", i32 " + bytes.length + ")";
+		return runtime("Stop", "with(Lj2n/Address;I)V", by) + "(ptr " + texts.computeIfAbsent(s.toString(), _ -> "@m" + texts.size()) + ", i32 " + bytes.length + ")";
 	}
 }

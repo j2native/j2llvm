@@ -16,7 +16,10 @@ final class World {
 	private final Map<String, Set<String>> supers = new HashMap<>();
 	private final Map<String, Boolean> changing = new HashMap<>();
 
-	World(List<byte[]> program) {
+	final boolean heap;          // objects live on a heap, and a reference is a pointer to one
+
+	World(List<byte[]> program, boolean heap) {
+		this.heap = heap;
 		for (var file : program) {
 			var b = Names.ours(file); var m = ClassFile.of().parse(b); if (m.isModuleInfo() || m.thisClass().asInternalName().startsWith("j2n/")) continue;
 			var c = add(b, m); user.add(c); if (b != file) theirs.add(c);
@@ -39,7 +42,7 @@ final class World {
 
 	ClassModel get(String c) {
 		var m = classes.get(c); if (m != null || !(c.startsWith("java/") || c.startsWith("jdk/") || c.startsWith("j2llvm/rt/") || c.startsWith("j2n/"))) return m;
-		var b = c.equals(STRING) || c.equals(CHARACTER) ? tjdk(c) : file(c); if (b == null) b = tjdk(c); if (b != null) classes.put(c, m = ClassFile.of().parse(b));
+		var b = heap || c.equals(STRING) || c.equals(CHARACTER) ? tjdk(c) : file(c); if (b == null) b = heap ? file(c) : tjdk(c); if (b != null) classes.put(c, m = ClassFile.of().parse(b));
 		return m;
 	}
 	private static final Pattern OURS = Pattern.compile("tjdk/java/((?:[a-z]+/)*)T([A-Z])");
@@ -48,10 +51,24 @@ final class World {
 		var at = c.lastIndexOf('/') + 1; var b = file("tjdk/" + c.substring(0, at) + "T" + c.substring(at)); if (b == null) return null;
 		ours.add(c); return Names.renamed(b, s -> s.contains("tjdk/") ? OURS.matcher(s).replaceAll("java/$1$2") : s);
 	}
+	static String simpleOf(String dotted) { return dotted.substring(dotted.lastIndexOf('.') + 1); }
+	/** Where the JVM finds a class. */
+	String real(String c) { var d = dotted(c); if (!ours.contains(c)) return d; var at = d.lastIndexOf('.') + 1; return "tjdk." + d.substring(0, at) + "T" + d.substring(at); }
+	boolean starts(String c) { var m = get(c); return m != null && m.methods().stream().anyMatch(x -> x.methodName().equalsString("<clinit>")); }
+	/** A class's name as its source has it, "" when it has none. */
+	String simple(String c) {
+		var in = get(c).findAttribute(Attributes.innerClasses()).stream().flatMap(a -> a.classes().stream()).filter(i -> i.innerClass().asInternalName().equals(c)).findFirst().orElse(null);
+		return in != null ? in.innerName().map(Utf8Entry::stringValue).orElse("") : ours.contains(c) || !c.contains("$$L") ? c.substring(c.lastIndexOf('/') + 1) : "";
+	}
 	private static byte[] file(String c) { try (var in = World.class.getResourceAsStream("/" + c + ".class")) { return in == null ? null : in.readAllBytes(); } catch (IOException e) { throw new UncheckedIOException(e); } }
 
 	void make(String c) { if (!made.contains(c)) made.add(c); }
 	int id(String c) { return made.indexOf(c) + 1; }
+	/** The classes in the order of their family, so that "is it a ..." is one comparison of two numbers where it can be. */
+	void order() {
+		var up = new HashMap<String, String>(); for (var c : made) { var line = new StringBuilder(); for (var k = c; k != null; k = superOf(k)) line.insert(0, k + "\0"); up.put(c, line.toString()); }
+		made.sort(Comparator.comparing(up::get));
+	}
 	boolean isInterface(String c) { var m = get(c); return m != null && m.flags().has(AccessFlag.INTERFACE); }
 	boolean isEnum(String c) { return supers(c).contains(ENUM); }
 	/** A class that says how to call a C function: a reference to it is the address of that function. */
@@ -60,12 +77,13 @@ final class World {
 	boolean strict(String owner) { return !theirs.contains(owner); }
 	/** The enum that a constant with a body of its own belongs to. */
 	String enumOf(String c) { var up = superOf(c); return up == null || up.equals(ENUM) ? c : enumOf(up); }
-	String superOf(String c) { var m = get(c); return m == null ? null : m.superclass().map(ClassEntry::asInternalName).orElse(null); }
+	String superOf(String c) { if (c.equals(OBJECT)) return null; if (c.startsWith("[")) return OBJECT; var m = get(c); return m == null ? null : m.superclass().map(ClassEntry::asInternalName).orElse(null); }
 
 	Set<String> supers(String c) {
 		var known = supers.get(c); if (known != null) return known;
 		var all = new LinkedHashSet<String>(); all.add(c);
-		var m = get(c);
+		var m = c.equals(OBJECT) ? null : get(c);
+		if (c.startsWith("[")) { all.addAll(List.of("java/lang/Cloneable", "java/io/Serializable")); var of = part(c); if (of != null) supers(of).forEach(k -> all.add("[" + desc(k).descriptorString())); }
 		if (m != null) { m.superclass().ifPresent(s -> all.addAll(supers(s.asInternalName()))); for (var i : m.interfaces()) all.addAll(supers(i.asInternalName())); }
 		all.add(OBJECT); supers.put(c, all); return all;
 	}
@@ -96,7 +114,7 @@ final class World {
 
 	Kind kind(String c) {
 		if (c == null) return Kind.NUMBER;
-		if (c.equals("null")) return Kind.NULL;
+		if (c.equals("null")) return Kind.NULL; if (heap) return c.equals(ADDRESS) || function(c) ? Kind.POINTER : Kind.OBJECT;
 		if (c.startsWith("[")) return Kind.TABLE;
 		if (c.equals(ADDRESS) || function(c)) return Kind.POINTER;
 		if (c.equals(STRING) || c.equals("java/lang/CharSequence")) return Kind.TEXT;
@@ -116,6 +134,8 @@ final class World {
 
 	/** The internal name of a class, the descriptor of an array, null for a number. */
 	static String name(ClassDesc d) { var s = d.descriptorString(); return d.isPrimitive() ? null : d.isArray() ? s : s.substring(1, s.length() - 1); }
+	/** The class of an array's elements, null for numbers. */
+	static String part(String array) { return name(ClassDesc.ofDescriptor(array.substring(1))); }
 	static String dotted(String c) { return c.replace('/', '.'); }
 	static ClassDesc desc(String c) { return c.startsWith("[") ? ClassDesc.ofDescriptor(c) : ClassDesc.ofInternalName(c); }
 }

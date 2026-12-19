@@ -11,7 +11,12 @@ abstract class Pointers extends Switches {
 		switch (name) {
 			case "eight" -> { var b = fresh(8); ln("store i64 0, ptr " + b); push(c.pointer, b); }
 			case "address" -> push(c.pointer, num());
-			case "text" -> throw new Refusal(Rule.STRING, "a new one");
+			case "end" -> { end("unreachable"); mark("U" + tmp++); }
+			case "text" -> { if (!w.heap) throw new Refusal(Rule.STRING, "a new one"); w.make(World.STRING); var n = num(); push(c.layout.ref(World.STRING, Set.of(World.STRING)).fresh(true), call(HEAP, "array(III)Lj2n/Address;", number(w.id(World.STRING)), new Val(Ty.I32, n), number(1)).v()); }
+			case "like" -> { var n = num(); var a = pop(); sure(a); if (a.t().can.isEmpty()) never(a, null); else push(c.layout.ref(a.t().cls, a.t().can).fresh(true), call(HEAP, "checked(III)Lj2n/Address;", new Val(Ty.I32, classOf(a.v())), new Val(Ty.I32, n), number(shift(a.t().can.iterator().next()))).v()); }
+			case "small" -> { var i = num(); var k = m.owner(); push(c.layout.ref(k, Set.of(k)).fresh(true), at(c.image.table(k), let("mul i64 " + let("zext i32 " + i + " to i64") + ", " + c.layout.size(k)))); }
+			case "type" -> { var o = pop(); sure(o); w.make("java/lang/Class"); var t = c.layout.ref("java/lang/Class", Set.of("java/lang/Class")).fresh(true); if (o.t().can.isEmpty()) never(o, null); else push(t, o.t().can.size() == 1 ? c.image.described(o.t().can.iterator().next()) : let("load ptr, ptr " + at(c.image.described(o.t().can), let("mul i64 " + let("zext i32 " + classOf(o.v()) + " to i64") + ", 8")))); }
+			case "files" -> { w.make(Compiler.FILES); c.data.globals.putIfAbsent("@files", ""); c.flows.add(Compiler.FILES + "[]", Set.of(World.STRING)); push(array(Compiler.FILES), "@files"); }
 			default -> { c.declare("llvm.trap", "void", ""); ln("call void @llvm.trap()"); }
 		}
 	}

@@ -43,11 +43,21 @@ abstract class Emit {
 	void replace(int depth, Ty t, String v) { ln("store ptr " + v + ", ptr " + slot("s" + depth, "ptr")); stack.set(depth, t); }
 
 	/** Stops the program, with Java's own words for what went wrong. */
-	void stop(String text) { ln("call void " + c.stop(c.where(m, line) + ": " + text, this) + " noreturn"); end("unreachable"); }
+	void stop(String text) {
+		if (w.heap) { var at = text.indexOf(": "); fail(at < 0 ? text : text.substring(0, at), at < 0 ? null : text.substring(at + 2)); return; }
+		ln("call void " + c.stop(c.where(m, line) + ": " + text, this) + " noreturn"); end("unreachable"); }
+	/** Throws an exception of the runtime's own, with a heap. */
+	abstract void fail(String type, String message);
 	/** Goes on only when ok is true. */
-	void need(String ok, String otherwise) {
+	void need(String ok, String otherwise) { need(ok, () -> stop(otherwise)); }
+	void need(String ok, Runnable otherwise) {
 		if (ok.equals("true")) return;
-		var n = tmp++; ln("br i1 " + ok + ", label %K" + n + ", label %F" + n); mark("F" + n); stop(otherwise); mark("K" + n);
+		var n = tmp++; ln("br i1 " + ok + ", label %K" + n + ", label %F" + n + (w.heap ? ", !prof !0" : "")); mark("F" + n); otherwise.run(); if (open) end("br label %K" + n); mark("K" + n);
+	}
+	/** A yes or no that can be worked out only when the condition holds; "false" otherwise. */
+	String when(String condition, java.util.function.Supplier<String> value) {
+		var n = tmp++; var r = slot("w" + n, "i1"); ln("store i1 false, ptr " + r); ln("br i1 " + condition + ", label %W" + n + ", label %X" + n);
+		mark("W" + n); ln("store i1 " + value.get() + ", ptr " + r); end("br label %X" + n); mark("X" + n); return let("load i1, ptr " + r);
 	}
 
 	/** A table can be null, and LLVM may assume that nobody reads through null. */
@@ -67,6 +77,7 @@ abstract class Emit {
 		if (a == Kind.THROWN && b != a || a == Kind.TEXT && b != a || b == Kind.TEXT && a != b) throw new Refusal(Rule.STRING, how);
 		if (a == Kind.POINTER && b != a) throw new Refusal(Rule.POINTER, how);
 		if (a == Kind.TABLE && b != a) throw new Refusal(Rule.ARRAY, "used as an object, " + how);
+		if (a == Kind.OBJECT && b == Kind.POINTER) throw new Refusal(Rule.POINTER, how);
 		if (a != Kind.VALUE) return;
 		if (t.from == Ty.THIS) throw new Refusal(Rule.THIS, World.dotted(m.owner()));
 		if (w.changing(t.cls) && !w.changing(to)) throw shared(t, "known only as " + World.dotted(to) + ", " + how);

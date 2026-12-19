@@ -7,17 +7,17 @@ import java.lang.classfile.Attributes;
 final class Statics extends ClassLoader {
 	static final Set<String> SAME_EVERYWHERE = Set.of("java/lang/Object", "java/lang/Record", "java/lang/Enum", "java/lang/Math", "java/lang/StrictMath", "java/lang/Number", "java/lang/String", "java/lang/StringBuilder", "java/lang/CharSequence",
 		"java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean", "java/util/Objects", "java/util/Arrays", "java/util/List", "java/util/ArrayList", "java/util/BitSet", "java/math/BigInteger", "java/math/BigDecimal");
-	final World w;
+	final World w; Image image;
 	private final Set<String> seen = new HashSet<>();
 	private final Map<String, String> bad = new HashMap<>();          // for each class with start-up code: why it cannot be run here, or ""
 
 	Statics(World w) { super(ClassLoader.getPlatformClassLoader()); this.w = w; }
 
-	Object get(String c, String field) {
+	Object get(String c, String field) { ready(c, World.dotted(c) + "." + field); return value(c, field); }
+	private Object value(String c, String field) {
 		var name = World.dotted(c) + "." + field;
 		try {
-			ready(c, name);
-			var f = (w.user.contains(c) ? loadClass(World.dotted(c)) : Class.forName(w.ours.contains(c) ? "tjdk." + World.dotted(c).replaceFirst("([A-Z])", "T$1") : World.dotted(c))).getDeclaredField(field); f.setAccessible(true); return f.get(null);
+			var f = (w.user.contains(c) ? loadClass(World.dotted(c)) : Class.forName(w.real(c))).getDeclaredField(field); f.setAccessible(true); return f.get(null);
 		} catch (ReflectiveOperationException | LinkageError | InaccessibleObjectException e) { throw new Refusal(Rule.START, name, "running its class here failed with " + (e.getCause() == null ? e : e.getCause()));
 		}
 	}
@@ -73,22 +73,32 @@ private Class<?> nameOnly(String name) { var b = ClassFile.of().build(ClassDesc.
 	 * The program uses this class, so on the JVM its start-up code would run now. Here it runs while compiling, and that is right only when it
 	 * does nothing but work out values, the same on every day and machine: no clock, no files, no native methods, and no exception.
 	 */
-	void ready(String c, String what) {
-		if (!w.user.contains(c)) return; var why = bad.get(c);
-		if (why == null) {
-			why = ""; seen.clear();
-			if (w.supers(c).stream().filter(w.user::contains).anyMatch(this::starts)) try { pure(c, c); Class.forName(World.dotted(c), true, this); } catch (Impure e) { why = e.getMessage(); } catch (Throwable e) {
-				why = "running its class here failed with " + (e.getCause() == null ? e : e.getCause());
-			}
-			bad.put(c, why);
-		}
-		if (!why.isEmpty()) throw new Refusal(Rule.START, what, why);
+	void ready(String c, String what) { var why = why(c); if (!why.isEmpty()) throw new Refusal(Rule.START, what, why); }
+	private boolean mine(String c) { return w.user.contains(c) || w.heap && w.ours.contains(c); }
+	/** Why its start-up code cannot run here, or "". */
+	String why(String c) {
+		if (w.get(c) == null || !mine(c)) return ""; var why = bad.get(c); if (why != null) return why; why = ""; seen.clear(); root = c;
+		if (w.supers(c).stream().filter(this::mine).anyMatch(w::starts)) try {
+			if (w.ours.contains(c)) Class.forName(w.real(c)); else pure(c, c); if (!w.ours.contains(c)) Class.forName(World.dotted(c), true, this);
+			if (w.heap) for (var f : w.get(c).fields()) if (f.flags().has(AccessFlag.STATIC) && !f.fieldTypeSymbol().isPrimitive()) image.possible(value(c, f.fieldName().stringValue()), World.dotted(c), Collections.newSetFromMap(new IdentityHashMap<>()));
+		} catch (Impure | Refusal e) { why = e.getMessage(); } catch (Throwable e) { why = "running its class here failed with " + (e.getCause() == null ? e : e.getCause()); }
+		bad.put(c, why); return why;
 	}
-	private boolean starts(String c) { return w.get(c).methods().stream().anyMatch(m -> m.methodName().equalsString("<clinit>")); }
+	private String root;
+	/** With a heap, objects can change. What another class holds may have changed by the time this one starts, unless it never can. */
+	private void alone(FieldInstruction f) {
+		var o = f.owner().asInternalName(); if (w.supers(root).contains(o) || !mine(o)) return; var name = f.name().stringValue(); var what = World.dotted(o) + "." + name;
+		if (f.opcode() == Opcode.PUTSTATIC) throw new Impure("its start-up code sets " + what);
+		if (f.opcode() == Opcode.GETSTATIC && (w.get(o).fields().stream().noneMatch(x -> x.fieldName().equalsString(name) && x.flags().has(AccessFlag.FINAL)) || !still(f.typeSymbol(), new HashSet<>()))) throw new Impure("its start-up code uses " + what + ", which can change");
+	}
+	private boolean still(ClassDesc d, Set<String> seen) {
+		if (d.isPrimitive()) return true; var c = World.name(d); if (c.equals(World.STRING) || World.BOXES.contains(c) || !seen.add(c)) return true;
+		return mine(c) && !w.isInterface(c) && w.classes.values().stream().toList().stream().map(k -> k.thisClass().asInternalName()).filter(k -> w.supers(k).contains(c)).allMatch(k -> w.supers(k).stream().flatMap(w::fields).allMatch(x -> x.flags().has(AccessFlag.FINAL) && still(x.fieldTypeSymbol(), seen)));
+	}
 
 	private void pure(String field, String c) {
 		for (var k : w.supers(c))
-			if (w.user.contains(k) && seen.add(k)) for (var m : w.get(k).methods()) if (m.methodName().equalsString("<clinit>")) pure(field, new Method(k, m));
+			if (mine(k) && seen.add(k)) for (var m : w.get(k).methods()) if (m.methodName().equalsString("<clinit>")) pure(field, new Method(k, m));
 	}
 	private void pure(String field, Method m) {
 		if (m.is(AccessFlag.NATIVE)) throw new Impure("its start-up code calls the native method " + World.dotted(m.owner()) + "." + m.name());
@@ -96,11 +106,11 @@ private Class<?> nameOnly(String name) { var b = ClassFile.of().build(ClassDesc.
 		var line = 0;
 		for (var e : m.model().code().get()) switch (e) {
 			case LineNumber l -> line = l.line();
-			case InvokeInstruction i when w.user.contains(i.owner().asInternalName()) -> {
+			case InvokeInstruction i when w.user.contains(i.owner().asInternalName()) || w.heap && w.ours.contains(m.owner()) && !w.isInterface(i.owner().asInternalName()) && !same(i.owner().asInternalName(), i.name().stringValue()) && mine(i.owner().asInternalName()) -> {
 				var o = i.owner().asInternalName();
 				pure(field, o);
-				for (var k : w.user.stream().toList()) if (w.supers(k).contains(o) || k.equals(o)) {
-					var t = w.resolve(k, i.name().stringValue() + i.type().stringValue()); if (t != null && w.user.contains(t.owner())) pure(field, t);
+				for (var k : w.user.contains(o) ? w.user.stream().toList() : List.of(o)) if (w.supers(k).contains(o) || k.equals(o)) {
+					var t = w.resolve(k, i.name().stringValue() + i.type().stringValue()); if (t != null && mine(t.owner())) pure(field, t);
 				}
 			}
 			case InvokeInstruction i -> {
@@ -109,12 +119,14 @@ private Class<?> nameOnly(String name) { var b = ClassFile.of().build(ClassDesc.
 			case InvokeDynamicInstruction d when Lambdas.is(d) -> {
 				var t = w.resolve(w.lambda(m.owner(), d, line), d.name().stringValue() + ((MethodTypeDesc) d.bootstrapArgs().get(0)).descriptorString()); pure(field, t);
 			}
+			case FieldInstruction f when w.heap && (f.opcode() == Opcode.PUTSTATIC || f.opcode() == Opcode.GETSTATIC) -> { alone(f); if (w.user.contains(f.owner().asInternalName())) pure(field, f.owner().asInternalName()); }
 			case FieldInstruction f when f.opcode() == Opcode.GETSTATIC && w.user.contains(f.owner().asInternalName()) -> pure(field, f.owner().asInternalName());
 			default -> { }
 		}
 	}
 	private boolean same(String o, String n) {
 		if (n.equals("random") || n.equals("identityHashCode") || o.startsWith("[")) return o.startsWith("[");
+		if (w.heap && (o.equals(World.OBJECT) || o.equals(World.ENUM)) && (n.equals("hashCode") || n.equals("toString") && o.equals(World.OBJECT))) return false;
 		return SAME_EVERYWHERE.contains(o) || o.startsWith("java/util/function/") || w.supers(o).contains(World.THROWABLE) || o.equals("java/lang/System") && n.equals("arraycopy") || o.equals("java/lang/Class") && n.equals("desiredAssertionStatus");
 	}
 }
