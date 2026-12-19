@@ -156,7 +156,7 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - Arithmetic: 200 programs, 240,000 calls, no difference. Every operator, conversion and comparison also runs over all pairs of some twenty extreme numbers (`MIN_VALUE`, `-0.0`, the smallest subnormal, infinities, NaN).
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
 - One program for each feature (11), one for C functions called by their address, one for each kind of refusal (16, with the exact line and rule), and 16 programs that must stop with Java's exception at Java's line.
-- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 26 faults in the compiler, one at a time. All 26 are noticed. In the first version of the tests it was 12 of 19, see below.
+- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 27 faults in the compiler, one at a time. All 27 are noticed. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
 
@@ -214,7 +214,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 - `@Import(name = "x")` calls a C function. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
 - A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException.
 - Code that uses `Address` needs a version of that class for the JVM when you run it there. The tests have [one](src/test/java/org/teavm/interop/Address.java), over the Foreign Function and Memory API.
-- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works; `--entry` makes a program instead of a library; `--keep` leaves LLVM's text and the assembly beside the result.
+- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--entry` makes a program instead of a library; `--keep` leaves LLVM's text and the assembly beside the result.
 
 `mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
 

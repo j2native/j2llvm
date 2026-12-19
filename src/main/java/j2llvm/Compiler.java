@@ -15,6 +15,7 @@ public final class Compiler {
 	final Target target;
 	final boolean messages;
 	boolean fused;          // the processor multiplies and adds in one step
+	String small = "";          // LLVM's words for: rather small than fast
 	private final Set<String> inner;
 	final Ty pointer = new Ty(World.ADDRESS, Set.of(), 0);
 	final Map<String, Method> reached = new LinkedHashMap<>();
@@ -50,7 +51,7 @@ public final class Compiler {
 		var ir = new StringBuilder("target triple = \"" + target.triple + "\"\n\n"); declares.values().forEach(d -> ir.append(d).append('\n')); ir.append('\n');
 		data.globals.forEach((n, v) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append(", align 8\n"));
 		texts.forEach((v, n) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append('\n'));
-		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable null_pointer_is_valid" + (inner != null ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { nounwind uwtable cold noinline noreturn }\n").toString();
+		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable null_pointer_is_valid" + (small.isEmpty() ? "" : " " + small) + (inner != null ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { nounwind uwtable cold noinline noreturn }\n").toString();
 	}
 	private long known() { return flows.version * 1_000_000L + order.size() * 1000L + w.made.size(); }
 	private void refuse() { if (!refusals.isEmpty()) throw new Refused(refusals); }

@@ -13,7 +13,7 @@ final class Twice implements AutoCloseable {
 	/** The sources, by file name. */
 	Twice(String name, Map<String, String> sources, String cpu) throws Exception {
 		folder = Path.of("target", "twice", name).toAbsolutePath(); var classes = javac(folder, sources);
-		library = folder.resolve(name + ".dll"); var b = new Build(); b.cpu = cpu; b.keep = Boolean.getBoolean("keep"); b.run(List.of(classes), library); if (Boolean.getBoolean("times")) System.out.println(name + " " + b.took);
+		library = folder.resolve(name + ".dll"); var b = new Build(); if ("smallest".equals(cpu)) b.level = "z"; else b.cpu = cpu; b.keep = Boolean.getBoolean("keep"); b.run(List.of(classes), library); if (Boolean.getBoolean("times")) System.out.println(name + " " + b.took);
 		var loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, Twice.class.getClassLoader()); var found = SymbolLookup.libraryLookup(library, arena);
 		try (var all = Files.walk(classes)) {
 			for (var f : all.filter(f -> f.toString().endsWith(".class")).toList()) for (var m : loader.loadClass(classes.relativize(f).toString().replace(".class", "").replace('\\', '.').replace('/', '.')).getDeclaredMethods()) {

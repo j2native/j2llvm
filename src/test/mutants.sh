@@ -20,6 +20,7 @@ Statics.java|return nameOnly(name);|throw new ClassNotFoundException(name);|a ta
 Switches.java|icmp sle i32 " + from|icmp slt i32 " + from|a guard that says no starts at the wrong case
 Switches.java|fcmp uno|fcmp one|NaN is not equal to itself in a record
 Switches.java|let("mul i32 " + r + ", 31")|let("mul i32 " + r + ", 33")|record hash
+Build.java|case "z" -> "optsize minsize"|case "z" -> ""|-O z is not a level of its own
 Data.java|e.ordinal()));|0));|every constant is the first
 Layout.java|.max(r, (end|.min(r, (end|room for the largest object
 Compiler.java|"zext " : "sext ") + s + " %p"|"sext " : "sext ") + s + " %p"|a char from C
