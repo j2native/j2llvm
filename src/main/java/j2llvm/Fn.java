@@ -17,15 +17,15 @@ final class Fn extends Calls {
 	@Override int params() { return params; }
 
 	String text() {
-		if (m.is(AccessFlag.SYNCHRONIZED)) throw new Refusal(Rule.IDENTITY, "synchronized");
 		handlers.values().forEach(this::stops);
 		for (var e : code) if (e instanceof LineNumber l) { line = l.line(); break; }
+		if (m.is(AccessFlag.SYNCHRONIZED)) throw new Refusal(Rule.IDENTITY, "synchronized");
 		var r = c.layout.of(desc.returnType(), m.key() + "#r"); var sig = new StringJoiner(", "); if (r != null && object(r)) sig.add("ptr noalias %ret");
 		var stored = code.stream().filter(e -> e instanceof StoreInstruction s && s.typeKind() == TypeKind.REFERENCE).map(e -> ((StoreInstruction) e).slot()).collect(Collectors.toSet());
 		int k = 0; if (!isStatic) { sig.add("ptr %this"); var t = c.layout.ref(m.owner(), c.flows.get(m.key() + "#this")); lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); k = 1; }
 		for (int i = 0; i < desc.parameterCount(); i++) { var t = c.layout.of(desc.parameterType(i), m.key() + "#" + i); sig.add(t.ll + " %p" + i); parameter(k, t, "%p" + i, stored.contains(k)); k += t.wide() ? 2 : 1; }
 		for (var e : code) switch (e) { case LineNumber l -> line = l.line(); case LabelTarget t -> label(t.label()); case Instruction i when open -> { var f = compared; compared = null; instruction(i, f); here.clear(); } default -> { } }
-		var out = new StringBuilder("define internal " + (r == null || object(r) ? "void" : r.ll) + " " + m.symbol() + "(" + sig + ") #0 {\n");
+		var out = new StringBuilder("define internal " + (r == null || object(r) ? "void" : r.ll) + " " + m.symbol() + "(" + sig + ") " + (m.owner().equals("j2llvm/rt/Stop") ? "#1" : "#0") + " {\n");
 		slots.forEach((n, t) -> out.append("  ").append(n).append(" = alloca ").append(t).append('\n')); blocks.forEach((n, s) -> out.append("  ").append(n).append(" = alloca [").append(s).append(" x i8], align 8\n"));
 		return out.append(body).append("}\n\n").toString();
 	}
@@ -39,6 +39,7 @@ final class Fn extends Calls {
 	}
 	/** A handler that can only end in another throw changes nothing here, because the first exception has already stopped the program. */
 	private void stops(int at) {
+		for (int i = 0; i < at; i++) if (code.get(i) instanceof LineNumber l) line = l.line();
 		for (var i = at; i < code.size(); i++) switch (code.get(i)) {
 			case LineNumber l -> line = l.line(); case ThrowInstruction _ -> { return; }
 			case BranchInstruction _, TableSwitchInstruction _, LookupSwitchInstruction _, ReturnInstruction _ -> throw new Refusal(Rule.CATCH, "in " + m.name()); default -> { }

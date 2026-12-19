@@ -7,11 +7,13 @@ public final class Compiler {
 	static final String EXPORT = "org/teavm/interop/Export", IMPORT = "org/teavm/interop/Import"; static final Set<String> PURE = Set.of("java/lang/Math", "java/lang/StrictMath", "java/util/Objects");
 	private record Caller(Method by, int line) { }
 
-	final World w; final Flows flows = new Flows(); final Layout layout; final Data data; final Target target; final boolean messages; final Ty pointer = new Ty(World.ADDRESS, Set.of(), 0);
+	final World w; final Flows flows = new Flows(); final Layout layout; final Data data; final Target target; final boolean messages; private final Set<String> inner; final Ty pointer = new Ty(World.ADDRESS, Set.of(), 0);
 	final Map<String, Method> reached = new LinkedHashMap<>(); private final List<Method> order = new ArrayList<>(); private final Map<String, Caller> callers = new HashMap<>();
 	private final Map<String, String> declares = new TreeMap<>(); private final List<Refusal> refusals = new ArrayList<>(); private final Map<String, Object[]> enums = new HashMap<>(); private final Map<String, String> texts = new LinkedHashMap<>();
 
-	public Compiler(List<byte[]> program, Target target, boolean messages) { w = new World(program); layout = new Layout(w, flows); data = new Data(w, layout, flows); this.target = target; this.messages = messages; }
+	public Compiler(List<byte[]> program, Target target, boolean messages) { this(program, target, messages, null); }
+	/** With a set of names: only those functions, and for the linker's eyes only. */
+	Compiler(List<byte[]> program, Target target, boolean messages, Set<String> inner) { this.inner = inner; w = new World(program); layout = new Layout(w, flows); data = new Data(w, layout, flows); this.target = target; this.messages = messages; }
 
 	/** The program as LLVM's text. It is written until nothing new is found: only then is every method, every class and every size known. */
 	public String compile() {
@@ -25,7 +27,7 @@ public final class Compiler {
 
 		var ir = new StringBuilder("target triple = \"" + target.triple + "\"\n\n"); declares.values().forEach(d -> ir.append(d).append('\n')); ir.append('\n');
 		data.globals.forEach((n, v) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append(", align 8\n")); texts.forEach((v, n) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append('\n'));
-		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable }\n").toString();
+		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable" + (inner != null ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { nounwind uwtable cold noinline noreturn }\n").toString();
 	}
 	private long known() { return flows.version * 1_000_000L + order.size() * 1000L + w.made.size(); }
 	private void refuse() { if (!refusals.isEmpty()) throw new Refused(refusals); }
@@ -45,7 +47,7 @@ public final class Compiler {
 	private Map<String, Method> exports() {
 		var r = new LinkedHashMap<String, Method>();
 		for (var c : List.copyOf(w.user)) for (var k : w.get(c).methods()) {
-			var m = new Method(c, k); var name = m.named(EXPORT); if (name == null) continue;
+			var m = new Method(c, k); var name = m.named(EXPORT); if (name == null || inner != null && !inner.contains(name)) continue;
 			var bad = !m.is(AccessFlag.STATIC) ? "it is not static" : r.containsKey(name) ? "another method is exported as " + name : Stream.concat(m.desc().parameterList().stream(), Stream.of(m.desc().returnType())).filter(d -> !d.isPrimitive() && !World.ADDRESS.equals(World.name(d))).map(d -> "it has the type " + d.displayName()).findFirst().orElse(null);
 			if (bad == null) { r.put(name, m); continue; }
 			var x = new Refusal(Rule.EXPORT, m.name(), bad); x.where = w.source(c) + ":" + k.code().flatMap(b -> b.elementStream().filter(LineNumber.class::isInstance).map(e -> ((LineNumber) e).line()).findFirst()).orElse(0); refusals.add(x);
@@ -59,7 +61,7 @@ public final class Compiler {
 			var d = m.desc().parameterType(i); var s = small(d); var t = layout.of(d, ""); sig.add((s == null ? t.ll : s) + " %p" + i); pass.add(t.ll + (s == null ? " %p" : " %x") + i);
 			if (s != null) body.append(d.equals(ConstantDescs.CD_boolean) ? "  %b" + i + " = icmp ne i8 %p" + i + ", 0\n  %x" + i + " = zext i1 %b" + i + " to i32\n" : "  %x" + i + " = " + (d.equals(ConstantDescs.CD_char) ? "zext " : "sext ") + s + " %p" + i + " to i32\n");
 		}
-		var head = "define " + (target.windows() ? "dllexport " : "") + (small == null ? "" : m.desc().returnType().equals(ConstantDescs.CD_char) || m.desc().returnType().equals(ConstantDescs.CD_boolean) ? "zeroext " : "signext ") + (r == null ? "void" : small == null ? r.ll : small) + " @" + name + "(" + sig + ") #0 {\n" + body;
+		var head = "define " + (inner != null ? "hidden " : target.windows() ? "dllexport " : "") + (small == null ? "" : m.desc().returnType().equals(ConstantDescs.CD_char) || m.desc().returnType().equals(ConstantDescs.CD_boolean) ? "zeroext " : "signext ") + (r == null ? "void" : small == null ? r.ll : small) + " @" + name + "(" + sig + ") #0 {\n" + body;
 		var call = "call " + (r == null ? "void" : r.ll) + " " + m.symbol() + "(" + pass + ")\n"; if (r == null) return head + "  " + call + "  ret void\n}\n\n";
 		return head + "  %r = " + call + (small == null ? "  ret " + r.ll + " %r\n}\n\n" : "  %n = trunc i32 %r to " + small + "\n  ret " + small + " %n\n}\n\n");
 	}
@@ -81,12 +83,17 @@ public final class Compiler {
 	void declare(String name, String result, String parameters) { declares.put(name, "declare " + result + " @" + name + "(" + parameters + ")"); }
 	/** A C function, by the name in its @Import. */
 	String imported(Method m) {
+		var no = banned(m); if (no != null) throw no;
 		var name = m.named(IMPORT); if (name == null || !m.is(AccessFlag.STATIC)) throw new Refusal(Rule.NATIVE, World.dotted(m.owner()) + "." + m.name()); var r = layout.of(m.desc().returnType(), "");
 		declares.put(name, "declare " + (target.windows() ? "dllimport " : "") + (r == null ? "void" : r.ll) + " @" + name + "(" + m.desc().parameterList().stream().map(d -> layout.of(d, "").ll).collect(Collectors.joining(", ")) + ")"); return "@" + name;
 	}
 	/** A method of this compiler's own small runtime, which is Java as well and is compiled only when something needs it. */
 	String runtime(String c, String sig, Emit by) { var m = w.resolve("j2llvm/rt/" + c, sig); need(m, by); return m.symbol(); }
 
-	/** The call that ends the program with a message. */
-	String stop(String text) { declare("llvm.trap", "void", ""); return "@llvm.trap()"; }
+	/** The call that ends the program, with a message when they are wanted. */
+	String stop(String text, Emit by) {
+		if (!messages) { declare("llvm.trap", "void", ""); return "@llvm.trap()"; }
+		var bytes = (text + "\n").getBytes(StandardCharsets.UTF_8); var s = new StringBuilder("[" + bytes.length + " x i8] c\""); for (var b : bytes) s.append(b >= 32 && b < 127 && b != '"' && b != '\\' ? String.valueOf((char) b) : "\\%02X".formatted(b)); s.append('"');
+		return runtime("Stop", (target.windows() ? "windows" : "linux") + "(Lorg/teavm/interop/Address;I)V", by) + "(ptr " + texts.computeIfAbsent(s.toString(), _ -> "@m" + texts.size()) + ", i32 " + bytes.length + ")";
+	}
 }

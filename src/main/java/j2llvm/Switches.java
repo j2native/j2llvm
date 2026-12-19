@@ -13,7 +13,7 @@ abstract class Switches extends Values {
 			case "java/lang/runtime/SwitchBootstraps.typeSwitch", "java/lang/runtime/SwitchBootstraps.enumSwitch" -> { var from = num(); var o = pop(); if (!object(o.t())) throw new Refusal(Rule.STRING, "switch on a string"); push(Ty.I32, first(o, from, args)); }
 			case "java/lang/runtime/ObjectMethods.equals" -> equal(World.name((ClassDesc) args.getFirst()));
 			case "java/lang/runtime/ObjectMethods.hashCode" -> hash(World.name((ClassDesc) args.getFirst()));
-			case "java/lang/runtime/ObjectMethods.toString" -> throw new Refusal(Rule.STRING, "toString of a record");
+			case "java/lang/runtime/ObjectMethods.toString" -> throw new Refusal(Rule.STRING, "toString of " + w.title(World.name((ClassDesc) args.getFirst())));
 			case "java/lang/invoke/StringConcatFactory.makeConcatWithConstants" -> { for (var p : d.typeSymbol().parameterList()) pop(); push(new Ty(World.STRING, Set.of(), 0).text(((String) args.getFirst()).replace('\1', '?')), "null"); }
 			default -> throw new Refusal(Rule.UNSUPPORTED, "the bootstrap method " + boot.owner().displayName() + "." + boot.methodName());
 		}
@@ -46,13 +46,17 @@ abstract class Switches extends Values {
 		for (var p : c.layout.of(k).entrySet()) {
 			mark("E" + n + "_" + i++); var t = p.getValue().type(); var x = at(a.v(), p.getValue().at()); var y = at(b.v(), p.getValue().at()); String hit;
 			switch (w.kind(t)) {
-				case VALUE -> { virtual(t.cls, "equals", MethodTypeDesc.ofDescriptor("(Ljava/lang/Object;)Z"), new Val(t, x), new Val(t, y)); hit = let("icmp ne i32 " + num() + ", 0"); }
+				case VALUE -> { part(k, p.getKey(), "equals", "(Ljava/lang/Object;)Z", new Val(t, x), new Val(t, y)); hit = let("icmp ne i32 " + num() + ", 0"); }
 				case NUMBER, POINTER -> { x = let("load " + t.ll + ", ptr " + x); y = let("load " + t.ll + ", ptr " + y); hit = t.real() ? alike(t, x, y) : let("icmp eq " + t.ll + " " + x + ", " + y); }
 				default -> throw new Refusal(Rule.IDENTITY, "equals of a record that holds an array");
 			}
 			ln("br i1 " + hit + ", label %E" + n + "_" + i + ", label %E" + n + "_no");
 		}
 		mark("E" + n + "_" + i); ln("store i32 1, ptr " + r); ln("br label %E" + n + "_no"); mark("E" + n + "_no"); while (stack.size() > depth) stack.removeLast(); push(Ty.I32, let("load i32, ptr " + r));
+	}
+	private void part(String k, String field, String name, String type, Val self, Val... args) {
+		try { virtual(self.t().cls, name, MethodTypeDesc.ofDescriptor(type), self, args); }
+		catch (Refusal r) { if (r.rule != Rule.IDENTITY) throw r; throw new Refusal(Rule.IDENTITY, name + " of " + w.title(k) + ", through its part '" + field.substring(field.lastIndexOf('.') + 1) + "',"); }
 	}
 	/** The same bits, or both NaN: so 0.0 is not -0.0. */
 	private String alike(Ty t, String x, String y) {
@@ -66,7 +70,7 @@ abstract class Switches extends Values {
 		for (var f : (Iterable<FieldModel>) w.fields(k)::iterator) {
 			var p = c.layout.place(k, f.fieldName().stringValue()); var t = p.type(); var d = f.fieldTypeSymbol(); var x = at(a.v(), p.at());
 			switch (w.kind(t)) {
-				case VALUE -> virtual(t.cls, "hashCode", MethodTypeDesc.ofDescriptor("()I"), new Val(t, x));
+				case VALUE -> part(k, "." + f.fieldName().stringValue(), "hashCode", "()I", new Val(t, x));
 				case NUMBER -> { push(t, let("load " + t.ll + ", ptr " + x)); var box = World.name(d.equals(ConstantDescs.CD_int) ? ConstantDescs.CD_Integer : d.equals(ConstantDescs.CD_char) ? ConstantDescs.CD_Character : ClassDesc.of("java.lang." + Character.toUpperCase(d.displayName().charAt(0)) + d.displayName().substring(1))); invoke(Opcode.INVOKESTATIC, box, "hashCode", MethodTypeDesc.of(ConstantDescs.CD_int, d)); }
 				default -> throw new Refusal(Rule.IDENTITY, "hashCode of an Address or an array");
 			}

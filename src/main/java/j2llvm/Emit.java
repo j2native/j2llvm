@@ -33,14 +33,17 @@ abstract class Emit {
 	void replace(int depth, Ty t, String v) { ln("store ptr " + v + ", ptr " + slot("s" + depth, "ptr")); stack.set(depth, t); }
 
 	/** Stops the program, with Java's own words for what went wrong. */
-	void stop(String text) { ln("call void " + c.stop(c.where(m, line) + ": " + text) + " noreturn"); end("unreachable"); }
+	void stop(String text) { ln("call void " + c.stop(c.where(m, line) + ": " + text, this) + " noreturn"); end("unreachable"); }
 	/** Goes on only when ok is true. */
 	void need(String ok, String otherwise) {
 		if (ok.equals("true")) return;
 		var n = tmp++; ln("br i1 " + ok + ", label %K" + n + ", label %F" + n); mark("F" + n); stop(otherwise); mark("K" + n);
 	}
 
-	Refusal shared(Ty t, String how) { return new Refusal(Rule.SHARED, w.title(t.cls), how); }
+	Refusal shared(Ty t, String how) {
+		var lambda = t.cls.contains("$L") ? t.cls : m.owner().contains("$L") ? m.owner() : null; if (lambda == null) return new Refusal(Rule.SHARED, w.title(t.cls), how);
+		return new Refusal(Rule.SHARED, w.fields(lambda).map(f -> World.name(f.fieldTypeSymbol())).filter(w::changing).findFirst().map(w::title).orElse(w.title(t.cls)), "captured by a lambda");
+	}
 	boolean object(Ty t) { return w.kind(t) == Kind.VALUE; }
 	boolean changing(Ty t) { return object(t) && w.changing(t.cls); }
 

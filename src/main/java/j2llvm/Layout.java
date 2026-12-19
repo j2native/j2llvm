@@ -12,7 +12,7 @@ final class Layout {
 	SequencedMap<String, Place> of(String c) {
 		if (version != flows.version) { places.clear(); version = flows.version; }
 		var known = places.get(c); if (known != null) return known;
-		var r = new LinkedHashMap<String, Place>(); if (!open.add(c)) throw new Refusal(Rule.ITSELF, w.title(c), w.title(c));
+		var r = new LinkedHashMap<String, Place>(); if (!open.add(c)) throw new Refusal(Rule.ITSELF, w.title(c), Stream.concat(open.stream().dropWhile(k -> !k.equals(c)), Stream.of(c)).map(w::title).collect(Collectors.joining(" holds ")));
 		try {
 			if (w.isEnum(c)) r.put(World.ENUM + ".ordinal", new Place(4, 4, Ty.I32));
 			else for (var k : parents(c)) for (var f : w.fields(k).toList()) {

@@ -5,7 +5,7 @@ import java.lang.classfile.Attributes;
 
 /** The closed world: the program's classes, and the few library classes it reaches, read on demand from the running JDK. */
 final class World {
-	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "org/teavm/interop/Address";
+	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "org/teavm/interop/Address", BUILDER = "java/lang/StringBuilder";
 	static final Set<String> BOXES = Set.of("java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean");
 
 	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>(); final Set<String> user = new TreeSet<>();
@@ -69,7 +69,7 @@ final class World {
 		if (c.equals("null")) return Kind.NULL;
 		if (c.startsWith("[")) return Kind.TABLE;
 		if (c.equals(ADDRESS)) return Kind.POINTER;
-		return c.equals(STRING) || c.equals("java/lang/CharSequence") || supers(c).contains(THROWABLE) ? Kind.THROWN : Kind.VALUE;
+		return c.equals(STRING) || c.equals(BUILDER) || c.equals("java/lang/CharSequence") || supers(c).contains(THROWABLE) ? Kind.THROWN : Kind.VALUE;
 	}
 	Kind kind(Ty t) { return kind(t.cls); }
 

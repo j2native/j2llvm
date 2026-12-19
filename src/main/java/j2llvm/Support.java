@@ -1,0 +1,36 @@
+package j2llvm;
+
+import module java.base;
+
+/** What an object file still asks for, and the part of our own runtime that answers it. */
+final class Support {
+	static final Set<String> MEMORY = Set.of("memset", "memcpy", "memmove", "memcmp", "bcmp", "strlen", "wcslen"); static final String PROBE = "___chkstk_ms";
+
+	/** The names an object file uses but does not define: from the symbol table of a Windows or a Linux object. */
+	static Set<String> missing(byte[] object) {
+		var b = ByteBuffer.wrap(object).order(ByteOrder.LITTLE_ENDIAN); var r = new TreeSet<String>();
+		if (b.getInt(0) == 0x464C457F) {
+			long at = b.getLong(40); int size = b.getShort(58), count = b.getShort(60);
+			for (int i = 0; i < count; i++) { int s = (int) at + i * size; if (b.getInt(s + 4) != 2) continue; int from = (int) b.getLong(s + 24), end = from + (int) b.getLong(s + 32), names = (int) b.getLong((int) at + b.getInt(s + 40) * size + 24); for (int p = from + 24; p < end; p += 24) if (b.getShort(p + 6) == 0) r.add(text(b, names + b.getInt(p))); }
+			return r;
+		}
+		int from = b.getInt(8), count = b.getInt(12), names = from + count * 18;
+		for (int i = 0; i < count; i++) { int p = from + i * 18; if (b.getShort(p + 12) == 0 && b.get(p + 16) == 2) r.add(b.getInt(p) == 0 ? text(b, names + b.getInt(p + 4)) : text(b.slice(p, 8), 0)); i += b.get(p + 17); }
+		return r;
+	}
+	private static String text(ByteBuffer b, int at) { var s = new StringBuilder(); for (int i = at; i < b.limit() && b.get(i) != 0; i++) s.append((char) b.get(i)); return s.toString(); }
+
+	/** The program text of these functions, or null when none of them is ours. */
+	static String text(Set<String> missing, Target target) {
+		var wanted = new TreeSet<>(missing); wanted.retainAll(MEMORY); var probe = missing.contains(PROBE) || missing.contains("__chkstk"); if (wanted.isEmpty() && !probe) return null;
+		var ir = new StringBuilder(); if (!wanted.isEmpty()) ir.append(new Compiler(List.of(own("Memory")), target, false, wanted).compile()); else ir.append("target triple = \"").append(target.triple).append("\"\n");
+		if (probe) for (var l : target.arm() ? ARM64 : X64) ir.append("module asm \"").append(l).append("\"\n");
+		return ir.toString();
+	}
+	private static byte[] own(String c) { try (var in = Support.class.getResourceAsStream("rt/" + c + ".class")) { return in.readAllBytes(); } catch (IOException e) { throw new UncheckedIOException(e); } }
+
+	/** Windows gives a stack its memory one page at a time, so a method with a large frame touches every page on entry. The size is in rax, and stays there. */
+	private static final List<String> X64 = List.of(".text", ".globl ___chkstk_ms", "___chkstk_ms:", "push %rcx", "push %rax", "cmp $0x1000, %rax", "lea 24(%rsp), %rcx", "jb 2f", "1: sub $0x1000, %rcx", "test %rcx, (%rcx)", "sub $0x1000, %rax", "cmp $0x1000, %rax", "ja 1b", "2: sub %rax, %rcx", "test %rcx, (%rcx)", "pop %rax", "pop %rcx", "ret");
+	/** The same for ARM64, where the size comes in x15, counted in units of 16 bytes. */
+	private static final List<String> ARM64 = List.of(".text", ".globl __chkstk", "__chkstk:", "lsl x16, x15, #4", "mov x17, sp", "1: sub x17, x17, #4096", "subs x16, x16, #4096", "ldr xzr, [x17]", "b.gt 1b", "ret");
+}

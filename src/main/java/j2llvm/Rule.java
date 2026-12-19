@@ -11,7 +11,7 @@ enum Rule {
 	STRING("H3-string", "A string is used as a value here (%s).",
 		"Joining, reading and storing strings belongs to the library level above this one.",
 		"Use an enum or a number instead. A string as the message of an exception is fine."),
-	ITSELF("H4-itself", "'%s' can hold another '%s', so its size has no end.",
+	ITSELF("H4-itself", "'%s' can hold another of its own kind, so its size has no end (%s).",
 		"Without a heap an object is stored inside the object that holds it. A tree, a linked list, or a function wrapped around itself in a loop would have to contain itself.",
 		"Keep the nodes in native memory and refer to them by index or Address."),
 	NULL("V1-null", "null is used where an object is expected (%s).",

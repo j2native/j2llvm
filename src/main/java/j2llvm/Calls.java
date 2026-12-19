@@ -18,12 +18,15 @@ abstract class Calls extends Pointers {
 	@Override void invoke(Opcode op, String owner, String name, MethodTypeDesc d) {
 		var sig = name + d.descriptorString();
 		if (owner.equals(World.ADDRESS)) { address(name, d); return; }
+		if (owner.equals("j2llvm/rt/Here")) { if (name.equals("eight")) { var b = fresh(8); ln("store i64 0, ptr " + b); push(c.pointer, b); } else { c.declare("llvm.trap", "void", ""); ln("call void @llvm.trap()"); } return; }
 		if (owner.startsWith("[")) throw new Refusal(Rule.ARRAY, name + " of an array");
 		if (owner.equals("java/util/Objects") && name.equals("requireNonNull")) { while (d.parameterCount() > 1 && w.kind(stack.getLast()) == Kind.THROWN) { pop(); break; } if (w.kind(stack.getLast()) == Kind.NULL) throw new Refusal(Rule.NULL, name); return; }
 		var args = new Val[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) args[k] = pop();
-		for (int k = 0; k < args.length; k++) if (args[k].t().cls != null) fits(args[k].t(), World.name(d.parameterType(k)), "passed to " + name);
+		var thrown = name.equals("<init>") && w.kind(owner) == Kind.THROWN || owner.equals(World.BUILDER);          // text for an exception: what is in it does not matter
+		for (int k = 0; k < args.length && !thrown; k++) if (args[k].t().cls != null) fits(args[k].t(), World.name(d.parameterType(k)), "passed to " + name);
 		var self = op == Opcode.INVOKESTATIC ? null : pop();
 		if (name.equals("<init>")) { construct(owner, sig, d, self, args); return; }
+		if (owner.equals(World.BUILDER) && (name.equals("append") || name.equals("toString"))) { push(c.layout.ref(World.name(d.returnType()), Set.of()), "null"); return; }
 		if (self != null) switch (w.kind(self.t())) { case NULL -> throw new Refusal(Rule.NULL, "calling " + name); case THROWN -> throw new Refusal(Rule.STRING, name + " of " + World.dotted(self.t().cls)); default -> { if (self.t().from == Ty.THIS) throw new Refusal(Rule.THIS, World.dotted(m.owner())); } }
 		if (self == null && name.equals("values") && args.length == 0 && w.isEnum(owner)) { var all = c.constants(owner); var what = World.dotted(owner) + ".values()"; var v = c.data.table(all, World.name(d.returnType()), what); push(c.layout.ref(World.name(d.returnType()), c.data.elements(all, what)), v); return; }
 		if (owner.equals("java/util/Objects") && (name.equals("equals") || name.equals("hashCode"))) { virtual(World.OBJECT, name, name.equals("equals") ? MethodTypeDesc.of(d.returnType(), ConstantDescs.CD_Object) : MethodTypeDesc.of(d.returnType()), args[0], Arrays.copyOfRange(args, 1, args.length)); return; }

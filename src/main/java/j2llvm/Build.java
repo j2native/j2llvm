@@ -10,9 +10,10 @@ public final class Build {
 	public void run(List<Path> classes, Path out) throws IOException {
 		var t0 = System.nanoTime(); var ir = new Compiler(read(classes), target, messages).compile() + start(); var tools = Toolchain.get(log); var t1 = System.nanoTime();
 		if (keep) Files.writeString(beside(out, ".ll"), ir);
-		var processor = cpu == null ? target.cpu : cpu; var object = beside(out, ".o"); Files.write(object, Llvm.compile(tools.llvm(), ir, target, processor, passes, false));
+		var processor = cpu == null ? target.cpu : cpu; var object = beside(out, ".o"); var code = Llvm.compile(tools.llvm(), ir, target, processor, passes, false); Files.write(object, code);
+		var more = Support.text(Support.missing(code), target); var support = beside(out, ".rt.o"); if (more != null) Files.write(support, Llvm.compile(tools.llvm(), more, target, processor, passes, false));
 		var t2 = System.nanoTime(); if (keep) Files.write(beside(out, ".s"), Llvm.compile(tools.llvm(), ir, target, processor, passes, true));
-		try { link(tools, object, out); } finally { if (!keep) Files.deleteIfExists(object); }
+		try { link(tools, more == null ? List.of(object) : List.of(object, support), out); } finally { if (!keep) { Files.deleteIfExists(object); Files.deleteIfExists(support); } }
 		took = "%d ms: %d to LLVM's text, %d in LLVM, %d linking".formatted((System.nanoTime() - t0) / 1_000_000, (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (System.nanoTime() - t2) / 1_000_000);
 	}
 	private static Path beside(Path out, String end) { return out.resolveSibling(out.getFileName() + end); }
@@ -25,11 +26,11 @@ public final class Build {
 		return r;
 	}
 
-	private void link(Toolchain tools, Path object, Path out) throws IOException {
+	private void link(Toolchain tools, List<Path> objects, Path out) throws IOException {
 		var c = new ArrayList<>(List.of(tools.linker().toString(), "-m", target.emulation, "-s", "--gc-sections", "-o", out.toString()));
 		if (entry == null) c.add("--shared");
 		if (target.windows()) c.addAll(entry == null ? List.of("-e", "DllMain", "--no-insert-timestamp") : List.of("-e", entry, "--subsystem", "console", "--no-insert-timestamp")); else if (entry != null) c.addAll(List.of("-e", entry));
-		c.add(object.toString()); for (var l : libraries) c.add(l.toString());
+		objects.forEach(o -> c.add(o.toString())); for (var l : libraries) c.add(l.toString());
 		if (target.windows() && !target.arm()) c.add(Path.of(System.getenv().getOrDefault("SystemRoot", "C:\\Windows"), "System32", "kernel32.dll").toString());
 		var p = new ProcessBuilder(c).redirectErrorStream(true).start(); var said = new String(p.getInputStream().readAllBytes());
 		try { if (p.waitFor() != 0) throw new IOException("linking failed: " + said); } catch (InterruptedException e) { throw new InterruptedIOException(); }

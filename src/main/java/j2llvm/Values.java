@@ -33,7 +33,7 @@ abstract class Values extends Arith {
 				if (w.isEnum(owner)) throw new Refusal(Rule.STATIC, World.dotted(owner) + "." + name);
 				var v = pop(); var o = pop(); flows(c.layout.holder(owner, name) + "." + name, v.t()); var p = c.layout.place(owner, name); var place = at(o.v(), p.at()); fits(v.t(), p.type().cls, "field " + name);
 				switch (w.kind(p.type())) {
-					case VALUE -> { if (changing(v.t()) && !(v.t().fresh && isFinal(owner, name))) throw shared(v.t(), "kept in field " + name); copy(place, v.v(), v.t().size); }
+					case VALUE -> { if (changing(v.t()) && !(v.t().fresh && isFinal(owner, name))) throw shared(v.t(), "kept in field " + name + (v.t().fresh ? ", which is not final" : "")); copy(place, v.v(), v.t().size); }
 					case THROWN -> throw new Refusal(Rule.STRING, "field " + name);
 					default -> ln("store " + p.type().ll + " " + v.v() + ", ptr " + place);
 				}

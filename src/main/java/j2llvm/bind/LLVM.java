@@ -1079,6 +1079,120 @@ public class LLVM extends LLVM$shared {
         }
     }
 
+    private static class LLVMInitializeX86AsmParser {
+        public static final FunctionDescriptor DESC = FunctionDescriptor.ofVoid(    );
+
+        public static final MemorySegment ADDR = SYMBOL_LOOKUP.findOrThrow("LLVMInitializeX86AsmParser");
+
+        public static final MethodHandle HANDLE = Linker.nativeLinker().downcallHandle(ADDR, DESC);
+    }
+
+    /**
+     * Function descriptor for:
+     * {@snippet lang=c :
+     * void LLVMInitializeX86AsmParser()
+     * }
+     */
+    public static FunctionDescriptor LLVMInitializeX86AsmParser$descriptor() {
+        return LLVMInitializeX86AsmParser.DESC;
+    }
+
+    /**
+     * Downcall method handle for:
+     * {@snippet lang=c :
+     * void LLVMInitializeX86AsmParser()
+     * }
+     */
+    public static MethodHandle LLVMInitializeX86AsmParser$handle() {
+        return LLVMInitializeX86AsmParser.HANDLE;
+    }
+
+    /**
+     * Address for:
+     * {@snippet lang=c :
+     * void LLVMInitializeX86AsmParser()
+     * }
+     */
+    public static MemorySegment LLVMInitializeX86AsmParser$address() {
+        return LLVMInitializeX86AsmParser.ADDR;
+    }
+
+    /**
+     * {@snippet lang=c :
+     * void LLVMInitializeX86AsmParser()
+     * }
+     */
+    public static void LLVMInitializeX86AsmParser() {
+        var mh$ = LLVMInitializeX86AsmParser.HANDLE;
+        try {
+            if (TRACE_DOWNCALLS) {
+                traceDowncall("LLVMInitializeX86AsmParser");
+            }
+            mh$.invokeExact();
+        } catch (Error | RuntimeException ex) {
+           throw ex;
+        } catch (Throwable ex$) {
+           throw new AssertionError("should not reach here", ex$);
+        }
+    }
+
+    private static class LLVMInitializeAArch64AsmParser {
+        public static final FunctionDescriptor DESC = FunctionDescriptor.ofVoid(    );
+
+        public static final MemorySegment ADDR = SYMBOL_LOOKUP.findOrThrow("LLVMInitializeAArch64AsmParser");
+
+        public static final MethodHandle HANDLE = Linker.nativeLinker().downcallHandle(ADDR, DESC);
+    }
+
+    /**
+     * Function descriptor for:
+     * {@snippet lang=c :
+     * void LLVMInitializeAArch64AsmParser()
+     * }
+     */
+    public static FunctionDescriptor LLVMInitializeAArch64AsmParser$descriptor() {
+        return LLVMInitializeAArch64AsmParser.DESC;
+    }
+
+    /**
+     * Downcall method handle for:
+     * {@snippet lang=c :
+     * void LLVMInitializeAArch64AsmParser()
+     * }
+     */
+    public static MethodHandle LLVMInitializeAArch64AsmParser$handle() {
+        return LLVMInitializeAArch64AsmParser.HANDLE;
+    }
+
+    /**
+     * Address for:
+     * {@snippet lang=c :
+     * void LLVMInitializeAArch64AsmParser()
+     * }
+     */
+    public static MemorySegment LLVMInitializeAArch64AsmParser$address() {
+        return LLVMInitializeAArch64AsmParser.ADDR;
+    }
+
+    /**
+     * {@snippet lang=c :
+     * void LLVMInitializeAArch64AsmParser()
+     * }
+     */
+    public static void LLVMInitializeAArch64AsmParser() {
+        var mh$ = LLVMInitializeAArch64AsmParser.HANDLE;
+        try {
+            if (TRACE_DOWNCALLS) {
+                traceDowncall("LLVMInitializeAArch64AsmParser");
+            }
+            mh$.invokeExact();
+        } catch (Error | RuntimeException ex) {
+           throw ex;
+        } catch (Throwable ex$) {
+           throw new AssertionError("should not reach here", ex$);
+        }
+    }
+
     private static class LLVMSetModuleDataLayout {
         public static final FunctionDescriptor DESC = FunctionDescriptor.ofVoid(
             LLVM.C_POINTER,
