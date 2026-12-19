@@ -11,6 +11,7 @@ abstract class Values extends Arith {
 	String classOf(String object) { return let("load i32, ptr " + object); }
 
 	void make(String k, List<Label> here) {
+		if (w.function(k)) throw new Refusal(Rule.FUNCTION, World.dotted(k), "it is made here, and such an object would point at no function");
 		if (w.kind(k) == Kind.THROWN) { push(new Ty(k, Set.of(k), 0).site(++tmp), "null"); return; }
 		if (!w.user.contains(k) && !k.contains("$$L")) throw new Refusal(Rule.LIBRARY, World.dotted(k));
 		c.data.statics.ready(k, World.dotted(k)); w.make(k); var t = c.layout.ref(k, Set.of(k)).site(++tmp); var size = t.size; var b = fresh(size);

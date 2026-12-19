@@ -155,8 +155,8 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 
 - Arithmetic: 200 programs, 240,000 calls, no difference. Every operator, conversion and comparison also runs over all pairs of some twenty extreme numbers (`MIN_VALUE`, `-0.0`, the smallest subnormal, infinities, NaN).
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
-- One program for each feature (11), one for each kind of refusal (15, with the exact line and rule), and 16 programs that must stop with Java's exception at Java's line.
-- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 21 faults in the compiler, one at a time. All 21 are noticed. In the first version of the tests it was 12 of 19, see below.
+- One program for each feature (11), one for C functions called by their address, one for each kind of refusal (16, with the exact line and rule), and 16 programs that must stop with Java's exception at Java's line.
+- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 24 faults in the compiler, one at a time. All 24 are noticed. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
 
@@ -212,6 +212,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 
 - `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
 - `@Import(name = "x")` calls a C function. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
+- A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException.
 - Code that uses `Address` needs a version of that class for the JVM when you run it there. The tests have [one](src/test/java/org/teavm/interop/Address.java), over the Foreign Function and Memory API.
 - `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works; `--entry` makes a program instead of a library; `--keep` leaves LLVM's text and the assembly beside the result.
 

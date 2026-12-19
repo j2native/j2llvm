@@ -5,7 +5,7 @@ import java.lang.classfile.Attributes;
 
 /** The closed world: the program's classes, and the few library classes it reaches, read on demand from the running JDK. */
 final class World {
-	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "org/teavm/interop/Address", BUILDER = "java/lang/StringBuilder";
+	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "org/teavm/interop/Address", FUNCTION = "org/teavm/interop/Function", BUILDER = "java/lang/StringBuilder";
 	static final Set<String> BOXES = Set.of("java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean");
 
 	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>(); final Set<String> user = new TreeSet<>();
@@ -44,6 +44,8 @@ final class World {
 	int id(String c) { return made.indexOf(c) + 1; }
 	boolean isInterface(String c) { var m = get(c); return m != null && m.flags().has(AccessFlag.INTERFACE); }
 	boolean isEnum(String c) { return supers(c).contains(ENUM); }
+	/** A class that says how to call a C function: a reference to it is the address of that function. */
+	boolean function(String c) { return supers(c).contains(FUNCTION); }
 	/** The enum that a constant with a body of its own belongs to. */
 	String enumOf(String c) { var up = superOf(c); return up == null || up.equals(ENUM) ? c : enumOf(up); }
 	String superOf(String c) { var m = get(c); return m == null ? null : m.superclass().map(ClassEntry::asInternalName).orElse(null); }
@@ -82,7 +84,7 @@ final class World {
 		if (c == null) return Kind.NUMBER;
 		if (c.equals("null")) return Kind.NULL;
 		if (c.startsWith("[")) return Kind.TABLE;
-		if (c.equals(ADDRESS)) return Kind.POINTER;
+		if (c.equals(ADDRESS) || function(c)) return Kind.POINTER;
 		return c.equals(STRING) || c.equals(BUILDER) || c.equals("java/lang/CharSequence") || supers(c).contains(THROWABLE) ? Kind.THROWN : Kind.VALUE;
 	}
 	Kind kind(Ty t) { return kind(t.cls); }

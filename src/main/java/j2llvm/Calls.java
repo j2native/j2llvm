@@ -41,6 +41,7 @@ abstract class Calls extends Pointers {
 			return;
 		}
 		if (owner.startsWith("[")) throw new Refusal(Rule.ARRAY, name + " of an array");
+		if (w.function(owner)) { through(op, owner, name, d); return; }
 		if (owner.equals("java/util/Objects") && name.equals("requireNonNull")) {
 			if (d.parameterCount() > 1) pop();          // the message, or the function that would make it
 			if (w.kind(stack.getLast()) == Kind.NULL) throw new Refusal(Rule.NULL, name);
@@ -100,10 +101,22 @@ abstract class Calls extends Pointers {
 		var f = t.is(AccessFlag.NATIVE) ? c.imported(t) : t.symbol(); if (!t.is(AccessFlag.NATIVE)) c.need(t, this);
 		if (held) {
 			ln("call void " + f + list); push(r.fresh(changing(r)), out);
-		} else if (r == null) ln("call void " + f + list); else { push(r, let("call " + r.ll + " " + f + list));
-		if (t.is(AccessFlag.NATIVE) && r == Ty.I32)
-			convert(TypeKind.INT, TypeKind.from(d.returnType()).equals(TypeKind.BOOLEAN) ? TypeKind.BYTE : TypeKind.from(d.returnType()));
-		}
+		} else if (r == null) ln("call void " + f + list); else { push(r, let("call " + r.ll + " " + f + list)); if (t.is(AccessFlag.NATIVE)) narrowed(d.returnType()); }
+	}
+	/** C leaves the upper bits of a small result undefined. */
+	private void narrowed(ClassDesc d) { if (stack.getLast() == Ty.I32) convert(TypeKind.INT, d.equals(ConstantDescs.CD_boolean) ? TypeKind.BYTE : TypeKind.from(d)); }
+
+	/** A C function known only by its address: the class says what it takes and gives, and the object is that address. */
+	private void through(Opcode op, String owner, String name, MethodTypeDesc d) {
+		var what = World.dotted(owner) + "." + name;
+		if (op == Opcode.INVOKESTATIC && owner.equals(World.FUNCTION)) throw new Refusal(Rule.UNSUPPORTED, "a C function that calls back into Java");
+		if (op == Opcode.INVOKESTATIC || w.resolve(owner, name + d.descriptorString()) != null) throw new Refusal(Rule.FUNCTION, what, "it has a body in Java");
+		var types = Stream.concat(d.parameterList().stream(), Stream.of(d.returnType()));
+		types.filter(t -> !t.isPrimitive() && w.kind(World.name(t)) != Kind.POINTER).findFirst().ifPresent(t -> { throw new Refusal(Rule.FUNCTION, what, "it has the type " + t.displayName()); });
+		var args = new String[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) { var v = pop(); args[k] = v.t().ll + " " + v.v(); }
+		var f = num(); need(let("icmp ne ptr " + f + ", null"), "java.lang.NullPointerException: " + what);
+		var r = c.layout.of(d.returnType(), ""); var call = "call " + (r == null ? "void" : r.ll) + " " + f + "(" + String.join(", ", args) + ")";
+		if (r == null) ln(call); else { push(r, let(call)); narrowed(d.returnType()); }
 	}
 
 	@Override void virtual(String owner, String name, MethodTypeDesc d, Val self, Val... args) {

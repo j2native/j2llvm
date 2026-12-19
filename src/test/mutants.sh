@@ -12,6 +12,9 @@ Arith.java|"select i1 " + minus + ", " + t.ll + " " + neg|"select i1 " + minus +
 Emit.java|detach(k, changing(t));||an object replaced while it waits on the stack
 Values.java|t.size); push(t, b); } else|t.size); push(t, place); } else|part of a changing object is lent, not copied
 Values.java|if (w.changing(k)) {|if (false) {|fields of a new object are not zero
+Calls.java|need(let("icmp ne ptr " + f + ", null")|need("true"|a call through a pointer to nothing
+Calls.java|else { push(r, let(call)); narrowed(d.returnType()); }|else push(r, let(call));|the upper bits of a small result from C
+Calls.java|args[k] = v.t().ll + " " + v.v(); }|args[args.length - 1 - k] = v.t().ll + " " + v.v(); }|arguments through a pointer, in order
 Switches.java|icmp sle i32 " + from|icmp slt i32 " + from|a guard that says no starts at the wrong case
 Switches.java|fcmp uno|fcmp one|NaN is not equal to itself in a record
 Switches.java|let("mul i32 " + r + ", 31")|let("mul i32 " + r + ", 33")|record hash
