@@ -5,6 +5,8 @@ public final class Refusal extends RuntimeException {
 	final Rule rule; String where = "?";
 
 	Refusal(Rule rule, Object... args) { super(rule.what.formatted(args), null, false, false); this.rule = rule; }
+	/** The same once more, for another line. */
+	Refusal(Refusal r) { super(r.getMessage(), null, false, false); rule = r.rule; }
 
 	public String code() { return rule.code; }
 	public String where() { return where; }

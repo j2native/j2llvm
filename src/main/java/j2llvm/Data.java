@@ -4,13 +4,24 @@ import module java.base;
 
 /** Fixed data of the program: enum constants, 'static final' objects and tables, as LLVM constants. */
 final class Data {
-	final World w; final Layout layout; final Flows flows; final Statics statics; final Map<String, String> globals = new LinkedHashMap<>();
+	private static final String SAME = "internal unnamed_addr constant ";          // whoever has the same content may share the place
+	final World w; final Layout layout; final Flows flows; final Statics statics; final Map<String, String> globals = new LinkedHashMap<>(); private final Map<String, String> names = new HashMap<>(); private final Map<String, String> made = new IdentityHashMap<>();
+	void clear() { globals.clear(); names.clear(); made.clear(); }
 
 	Data(World w, Layout layout, Flows flows) { this.w = w; this.layout = layout; this.flows = flows; statics = new Statics(w); }
 
 	private String global(List<Part> parts) {
 		var text = parts.stream().map(Part::type).collect(Collectors.joining(", ", "<{ ", " }>")) + parts.stream().map(p -> p.type() + " " + p.value()).collect(Collectors.joining(", ", " <{ ", " }>"));
-		 for (var e : globals.entrySet()) if (e.getValue().equals(text)) return e.getKey(); var n = "@d" + globals.size(); globals.put(n, text); return n; }
+		return names.computeIfAbsent(SAME + text, this::global);
+	}
+	private String global(String what) { var n = "@d" + globals.size(); globals.put(n, what); return n; }
+	/** A string as fixed data. Two names for one string are one place, as == would tell; so one that was worked out while compiling stays apart from an equal literal. */
+	String text(String s) {
+		if (s == null) return "null"; w.make(World.STRING);
+		var chars = s.chars().mapToObj(c -> "i16 " + c).collect(Collectors.joining(", ", "[", "]"));
+		var all = "internal constant <{ i32, i32, [" + s.length() + " x i16] }> <{ i32 " + w.id(World.STRING) + ", i32 " + s.length() + ", [" + s.length() + " x i16] " + chars + " }>";
+		return s == s.intern() ? names.computeIfAbsent(all, this::global) : made.computeIfAbsent(s, _ -> global(all));
+	}
 
 	/** A pointer to the object, with everything in it. */
 	String object(Object o, String what) { return global(body(o, layout.room(classes(o, what)), what)); }
@@ -48,6 +59,7 @@ final class Data {
 			case NUMBER -> List.of(new Part(p.type().ll, literal(v)));
 			case VALUE -> body(v, p.size(), what);
 			case TABLE -> List.of(new Part("ptr", table(v, p.type().cls, what)));
+			case TEXT -> List.of(new Part("ptr", text((String) v)));
 			case POINTER -> throw new Refusal(Rule.POINTER, what); default -> throw new Refusal(Rule.STRING, what);
 		};
 	}
@@ -78,7 +90,7 @@ final class Data {
 	static final String ELEMENTS = "the elements of every table";
 	/** The classes in a table. All tables of objects use the same room for an element, so any of them can be read the same way. */
 	Set<String> elements(Object array, String what) {
-		var all = new TreeSet<String>();
+		var all = new TreeSet<String>(); if (array instanceof String[]) return Set.of(World.STRING);
 		if (stored(array.getClass().descriptorString()) == null)
 			for (int i = 0; i < Array.getLength(array); i++) all.addAll(classes(Array.get(array, i), what + "[" + i + "]"));
 		flows.add(ELEMENTS, all);
@@ -93,6 +105,7 @@ final class Data {
 			parts.add(new Part("[" + n + " x " + store + "]", IntStream.range(0, n).mapToObj(i -> store + " " + literal(Array.get(array, i))).collect(Collectors.joining(", ", "[", "]"))));
 			return global(parts);
 		}
+		if (array instanceof String[] all) { for (var s : all) parts.add(new Part("ptr", text(s))); return global(parts); }
 		var c = World.name(ClassDesc.ofDescriptor(type.substring(1))); if (w.kind(c) != Kind.VALUE) throw new Refusal(Rule.UNSUPPORTED, "a table of " + World.dotted(type));
 		elements(array, what); var size = layout.room(flows.get(ELEMENTS)); for (int i = 0; i < n; i++) parts.addAll(body(Array.get(array, i), size, what + "[" + i + "]"));
 		return global(parts);
@@ -101,10 +114,13 @@ final class Data {
 	/** Makes known what a field of an enum's constants holds. */
 	void column(String key, Object[] all) {
 		for (var o : all) if (has(o, key)) {
-			var v = read(o, key, World.dotted(key)); flows.add(key, v != null && v.getClass().isArray() ? elements(v, World.dotted(key)) : classes(v, World.dotted(key)));
+			var v = read(o, key, World.dotted(key)); flows.add(key, v == null || v instanceof String ? Set.of(World.STRING) : v.getClass().isArray() ? elements(v, World.dotted(key)) : classes(v, World.dotted(key)));
 		}
 	}
 	private boolean has(Object o, String key) { return w.supers(o.getClass().getName().replace('.', '/')).contains(key.substring(0, key.lastIndexOf('.'))); }
+
+	/** The names of an enum's constants, as a table without a length. */
+	String names(Object[] all) { return global(Arrays.stream(all).map(o -> new Part("ptr", text(((Enum<?>) o).name()))).toList()); }
 
 	/** One field of every constant of an enum, as a table without a length. */
 	String column(String key, Place p, Object[] all) {

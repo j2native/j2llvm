@@ -6,10 +6,12 @@ import j2n.Names;
 
 /** The closed world: the program's classes, and the few library classes it reaches, read on demand from the running JDK. */
 final class World {
-	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "j2n/Address", FUNCTION = "j2n/Function", BUILDER = "java/lang/StringBuilder";
+	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "j2n/Address", FUNCTION = "j2n/Function", BUILDER = "java/lang/StringBuilder", CHARACTER = "java/lang/Character";
 	static final Set<String> BOXES = Set.of("java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean");
 
 	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>(); final Set<String> user = new TreeSet<>(), theirs = new HashSet<>();          // theirs: written with TeaVM's names for j2n
+	final Set<String> ours = new HashSet<>();          // classes of tjdk
+	private final Map<String, ClassModel> jdk = new HashMap<>();
 	final List<String> made = new ArrayList<>();          // every class an object is made of; the place in this list is the class number
 	private final Map<String, Set<String>> supers = new HashMap<>();
 	private final Map<String, Boolean> changing = new HashMap<>();
@@ -36,13 +38,17 @@ final class World {
 	String source(String c) { return get(c).findAttribute(Attributes.sourceFile()).map(a -> a.sourceFile().stringValue()).orElse(dotted(c)); }
 
 	ClassModel get(String c) {
-		var m = classes.get(c);
-		if (m != null || !(c.startsWith("java/") || c.startsWith("jdk/") || c.startsWith("j2llvm/rt/") || c.startsWith("j2n/"))) return m;
-		try (var in = World.class.getResourceAsStream("/" + c + ".class")) {
-			if (in != null) classes.put(c, m = ClassFile.of().parse(in.readAllBytes()));
-		} catch (IOException e) { throw new UncheckedIOException(e); }
+		var m = classes.get(c); if (m != null || !(c.startsWith("java/") || c.startsWith("jdk/") || c.startsWith("j2llvm/rt/") || c.startsWith("j2n/"))) return m;
+		var b = c.equals(STRING) || c.equals(CHARACTER) ? tjdk(c) : file(c); if (b == null) b = tjdk(c); if (b != null) classes.put(c, m = ClassFile.of().parse(b));
 		return m;
 	}
+	private static final Pattern OURS = Pattern.compile("tjdk/java/((?:[a-z]+/)*)T([A-Z])");
+	/** The class of our own library that stands for one of the JDK, under the JDK's name. */
+	private byte[] tjdk(String c) {
+		var at = c.lastIndexOf('/') + 1; var b = file("tjdk/" + c.substring(0, at) + "T" + c.substring(at)); if (b == null) return null;
+		ours.add(c); return Names.renamed(b, s -> s.contains("tjdk/") ? OURS.matcher(s).replaceAll("java/$1$2") : s);
+	}
+	private static byte[] file(String c) { try (var in = World.class.getResourceAsStream("/" + c + ".class")) { return in == null ? null : in.readAllBytes(); } catch (IOException e) { throw new UncheckedIOException(e); } }
 
 	void make(String c) { if (!made.contains(c)) made.add(c); }
 	int id(String c) { return made.indexOf(c) + 1; }
@@ -83,6 +89,8 @@ final class World {
 		var k = get(c);
 		if (k == null) return null;
 		for (var m : k.methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) return new Method(c, m);
+		if (!ours.contains(c) || !BOXES.contains(c)) return null;          // a number class of tjdk holds only what differs from the JDK's
+		for (var m : jdk.computeIfAbsent(c, x -> ClassFile.of().parse(file(x))).methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) return new Method(c, m);
 		return null;
 	}
 
@@ -91,7 +99,8 @@ final class World {
 		if (c.equals("null")) return Kind.NULL;
 		if (c.startsWith("[")) return Kind.TABLE;
 		if (c.equals(ADDRESS) || function(c)) return Kind.POINTER;
-		return c.equals(STRING) || c.equals(BUILDER) || c.equals("java/lang/CharSequence") || supers(c).contains(THROWABLE) ? Kind.THROWN : Kind.VALUE;
+		if (c.equals(STRING) || c.equals("java/lang/CharSequence")) return Kind.TEXT;
+		return c.equals(BUILDER) || supers(c).contains(THROWABLE) ? Kind.THROWN : Kind.VALUE;
 	}
 	Kind kind(Ty t) { return kind(t.cls); }
 

@@ -26,5 +26,8 @@ class Stops {
 	@Export(name = "through_finally") static int through() { var r = 0; try { r = 5 / zero(); } finally { r++; } return r; }
 	@Export(name = "null_table") static int nothing() { int[] t = null; if (zero() > 0) t = TABLE; return t[0]; }
 	@Export(name = "null_length") static int length() { int[] t = null; if (zero() > 0) t = TABLE; return t.length; }
+	@Export(name = "null_text") static int text() { String s = null; if (zero() > 0) s = "some"; return s.length(); }
+	@Export(name = "null_text_compared") static int compared() { String s = null; if (zero() > 0) s = "some"; return s.equals("some") ? 1 : 2; }
+	@Export(name = "outside_a_text") static int outside() { return "abc".charAt(zero() + 3); }
 	@Export(name = "fine") static int fine() { return 42 + zero(); }
 }

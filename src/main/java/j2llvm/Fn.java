@@ -33,7 +33,8 @@ final class Fn extends Calls {
 		var stored = code.stream().filter(e -> e instanceof StoreInstruction s && s.typeKind() == TypeKind.REFERENCE).map(e -> ((StoreInstruction) e).slot()).collect(Collectors.toSet());
 		int k = 0;
 		if (!isStatic) {
-			sig.add("ptr %this"); var t = c.layout.ref(m.owner(), c.flows.get(m.key() + "#this")); lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); k = 1;
+			sig.add("ptr %this"); var t = c.layout.ref(m.owner(), c.flows.get(m.key() + "#this")); k = 1;
+			if (object(t)) { lent.put(0, "%this"); locals.put(0, t.from(starts ? Ty.THIS : 0)); } else parameter(0, t, "%this", stored.contains(0));
 		}
 		for (int i = 0; i < desc.parameterCount(); i++) {
 			var t = c.layout.of(desc.parameterType(i), m.key() + "#" + i); sig.add(t.ll + " %p" + i); parameter(k, t, "%p" + i, stored.contains(k)); k += t.wide() ? 2 : 1;
@@ -128,7 +129,7 @@ final class Fn extends Calls {
 	private void instruction(Instruction e, String[] floats) {
 		switch (e) {
 			case ConstantInstruction i when i.typeKind() == TypeKind.REFERENCE -> {
-				if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(new Ty(World.STRING, Set.of(), 0).text(s), "null"); else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object");
+				if (i.constantValue() == ConstantDescs.NULL) push(Ty.NULL, "null"); else if (i.constantValue() instanceof String s) push(c.layout.ref(World.STRING, Set.of(World.STRING)).text(s), c.data.text(s.intern())); else throw new Refusal(Rule.UNSUPPORTED, "a class or other constant object");
 			}
 			case ConstantInstruction i -> push(of(i.typeKind()), Data.literal(i.constantValue()));
 			case LoadInstruction i when i.typeKind() == TypeKind.REFERENCE -> load(i.slot());

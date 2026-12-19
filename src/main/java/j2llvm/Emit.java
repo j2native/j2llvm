@@ -64,7 +64,7 @@ abstract class Emit {
 	void fits(Ty t, String to, String how) {
 		var a = w.kind(t); var b = w.kind(to);
 		if (a == Kind.NULL) { if (b == Kind.VALUE) throw new Refusal(Rule.NULL, how); if (to.equals(World.ADDRESS) && w.strict(m.owner())) throw new Refusal(Rule.POINTER, "null for an Address, " + how); return; }
-		if (a == Kind.THROWN && b != a) throw new Refusal(Rule.STRING, how);
+		if (a == Kind.THROWN && b != a || a == Kind.TEXT && b != a || b == Kind.TEXT && a != b) throw new Refusal(Rule.STRING, how);
 		if (a == Kind.POINTER && b != a) throw new Refusal(Rule.POINTER, how);
 		if (a == Kind.TABLE && b != a) throw new Refusal(Rule.ARRAY, "used as an object, " + how);
 		if (a != Kind.VALUE) return;

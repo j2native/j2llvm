@@ -81,14 +81,14 @@ abstract class Values extends Arith {
 		var what = World.dotted(owner) + "." + name;
 		if (name.equals("$assertionsDisabled")) { push(Ty.I32, "1"); return; }
 		var f = w.get(owner) == null ? null : w.supers(owner).stream().map(w::get).filter(java.util.Objects::nonNull).flatMap(k -> k.fields().stream()).filter(x -> x.fieldName().equalsString(name)).findFirst().orElse(null);
-		if (f == null || !w.user.contains(owner) && !World.BOXES.contains(owner)) throw new Refusal(Rule.LIBRARY, what);
+		if (f == null || !w.user.contains(owner) && !w.ours.contains(owner) && !World.BOXES.contains(owner)) throw new Refusal(Rule.LIBRARY, what);
 		if (!f.flags().has(AccessFlag.FINAL)) throw new Refusal(Rule.STATIC, what);
 		var t = c.layout.of(type, what); if (w.kind(t) == Kind.POINTER) throw new Refusal(Rule.START, what, "an Address is known only when the program runs");
 		if (w.isEnum(owner) && type.equals(World.desc(owner))) c.constants(owner);
 		var v = c.data.statics.get(w.supers(owner).stream().filter(k -> w.get(k).fields().contains(f)).findFirst().orElse(owner), name);
 		switch (w.kind(t)) {
 			case NUMBER -> push(t, Data.literal(v));
-			case THROWN -> push(t.text((String) v), "null");
+			case TEXT -> push(t.text((String) v), c.data.text((String) v));
 			case TABLE -> { var d = c.data.table(v, t.cls, what); push(c.layout.ref(t.cls, c.data.elements(v, what)), d); }
 			default -> { var d = c.data.object(v, what); push(c.layout.ref(t.cls, c.data.classes(v, what)), d); }
 		}
@@ -113,6 +113,7 @@ abstract class Values extends Arith {
 	}
 	void test(String to) {
 		var v = pop(); if (w.kind(v.t()) == Kind.NULL) { push(Ty.I32, "0"); return; }
+		if (w.kind(v.t()) == Kind.TEXT) { push(Ty.I32, w.supers(World.STRING).contains(to) ? let("zext i1 " + let("icmp ne ptr " + v.v() + ", null") + " to i32") : "0"); return; }
 		if (!object(v.t())) throw new Refusal(Rule.UNSUPPORTED, "instanceof on this kind of reference"); push(Ty.I32, let("zext i1 " + is(v, to) + " to i32"));
 	}
 
@@ -135,6 +136,7 @@ abstract class Values extends Arith {
 		var i = num(); var a = pop(); if (w.kind(a.t()) != Kind.TABLE) throw new Refusal(Rule.NULL, "as an array");
 		exists(a.v()); need(let("icmp ult i32 " + i + ", " + let("load i32, ptr " + a.v())), "java.lang.ArrayIndexOutOfBoundsException");
 		var store = Data.stored(a.t().cls); var n = let("zext i32 " + i + " to i64");
+		if (a.t().cls.equals("[Ljava/lang/String;")) { push(c.layout.ref(World.STRING, Set.of(World.STRING)), let("load ptr, ptr " + at(a.v(), let("add i64 8, " + let("mul i64 " + n + ", 8"))))); return; }
 		if (store == null) {
 			var room = c.layout.room(c.flows.get(Data.ELEMENTS));
 			push(c.layout.ref(World.name(ClassDesc.ofDescriptor(a.t().cls.substring(1))), a.t().can), at(a.v(), let("add i64 8, " + let("mul i64 " + n + ", " + room))));

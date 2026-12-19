@@ -6,6 +6,16 @@ import module java.base;
 abstract class Pointers extends Switches {
 	Pointers(Compiler c, Method m) { super(c, m); }
 
+	/** The methods of Here: what the runtime cannot say in Java. */
+	void here(String name) {
+		switch (name) {
+			case "eight" -> { var b = fresh(8); ln("store i64 0, ptr " + b); push(c.pointer, b); }
+			case "address" -> push(c.pointer, num());
+			case "text" -> throw new Refusal(Rule.STRING, "a new one");
+			default -> { c.declare("llvm.trap", "void", ""); ln("call void @llvm.trap()"); }
+		}
+	}
+
 	void address(String name, MethodTypeDesc d) {
 		switch (name) {
 			case "add" -> {

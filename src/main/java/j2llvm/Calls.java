@@ -32,28 +32,24 @@ abstract class Calls extends Pointers {
 	Calls(Compiler c, Method m) { super(c, m); }
 
 	@Override void invoke(Opcode op, String owner, String name, MethodTypeDesc d) {
-		var sig = name + d.descriptorString();
 		if (owner.equals(World.ADDRESS)) { address(name, d); return; }
-		if (owner.equals("j2llvm/rt/Here")) {
-			if (name.equals("eight")) {
-				var b = fresh(8); ln("store i64 0, ptr " + b); push(c.pointer, b);
-			} else { c.declare("llvm.trap", "void", ""); ln("call void @llvm.trap()"); }
-			return;
-		}
+		if (owner.equals("j2llvm/rt/Here")) { here(name); return; }
 		if (owner.startsWith("[")) throw new Refusal(Rule.ARRAY, name + " of an array");
 		if (w.function(owner)) { through(op, owner, name, d); return; }
-		if (owner.equals("java/util/Objects") && name.equals("requireNonNull")) {
-			if (d.parameterCount() > 1) pop();          // the message, or the function that would make it
-			if (w.kind(stack.getLast()) == Kind.NULL) throw new Refusal(Rule.NULL, name);
-			return;
-		}
 		var args = new Val[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) args[k] = pop();
+		invoked(op, owner, name, d, op == Opcode.INVOKESTATIC ? null : pop(), args);
+	}
+	@Override void invoked(Opcode op, String owner, String name, MethodTypeDesc d, Val self, Val... args) {
+		var sig = name + d.descriptorString(); if (texts(owner, sig, self, args)) return;
+		if (owner.equals("java/util/Objects") && name.equals("requireNonNull")) {          // the message, or the function that would make it, does not matter
+			if (w.kind(args[0].t()) == Kind.NULL) throw new Refusal(Rule.NULL, name); if (w.kind(args[0].t()) == Kind.TEXT) exists(args[0].v());
+			push(args[0].t(), args[0].v()); return;
+		}
 		var thrown = name.equals("<init>") && w.kind(owner) == Kind.THROWN || owner.equals(World.BUILDER);          // text for an exception: what is in it does not matter
 		var known = op == Opcode.INVOKESTATIC ? w.resolve(owner, sig) : null; var toC = known != null && known.is(AccessFlag.NATIVE);          // C takes null as address 0
 		for (int k = 0; k < args.length && !thrown; k++) if (args[k].t().cls != null && !(toC && w.kind(args[k].t()) == Kind.NULL)) fits(args[k].t(), World.name(d.parameterType(k)), "passed to " + name);
-		var self = op == Opcode.INVOKESTATIC ? null : pop();
 		if (name.equals("<init>")) { construct(owner, sig, d, self, args); return; }
-		if (owner.equals(World.BUILDER) && (name.equals("append") || name.equals("toString"))) { push(c.layout.ref(World.name(d.returnType()), Set.of()), "null"); return; }
+		if (owner.equals(World.BUILDER) && (name.equals("append") || name.equals("toString"))) { push(joined("?"), "null"); return; }
 		if (self != null) switch (w.kind(self.t())) {
 			case NULL -> throw new Refusal(Rule.NULL, "calling " + name);
 			case THROWN -> throw new Refusal(Rule.STRING, name + " of " + World.dotted(self.t().cls));
@@ -70,13 +66,26 @@ abstract class Calls extends Pointers {
 			virtual(World.OBJECT, name, name.equals("equals") ? MethodTypeDesc.of(d.returnType(), ConstantDescs.CD_Object) : MethodTypeDesc.of(d.returnType()), args[0], Arrays.copyOfRange(args, 1, args.length));
 			return;
 		}
-		var target = w.resolve(owner, sig);
+		var target = w.resolve(owner, sig); if (target == null && w.ours.contains(owner)) throw new Refusal(Rule.LIBRARY, World.dotted(owner) + "." + name);
 		if (op == Opcode.INVOKESTATIC || op == Opcode.INVOKESPECIAL || target != null && (target.is(AccessFlag.PRIVATE) || target.is(AccessFlag.FINAL))) direct(target, d, null, self, args); else virtual(owner, name, d, self, args);
+	}
+
+	/** Calls on strings: there is no object around them here, and null is allowed where Java allows it. */
+	private boolean texts(String owner, String sig, Val self, Val[] args) {
+		if (owner.equals("java/util/Objects") && args.length > 0 && w.kind(args[0].t()) == Kind.TEXT) {
+			if (sig.startsWith("equals(")) { push(Ty.I32, both("same", "Z", args)); return true; }
+			if (sig.startsWith("hashCode(")) { push(Ty.I32, both("hash", "I", args)); return true; }
+		}
+		if (self == null || w.kind(self.t()) != Kind.TEXT) return false; exists(self.v());
+		if (sig.equals("equals(Ljava/lang/Object;)Z")) { push(Ty.I32, w.kind(args[0].t()) == Kind.TEXT ? both("same", "Z", self, args[0]) : "0"); return true; }
+		for (int k = 0; k < args.length; k++) if (args[k].t().cls != null) fits(args[k].t(), World.STRING, "passed to " + sig.substring(0, sig.indexOf('(')));
+		var t = w.resolve(World.STRING, sig); if (t == null) throw new Refusal(Rule.LIBRARY, "java.lang.String." + sig.substring(0, sig.indexOf('(')));
+		direct(t, t.desc(), null, self, args); return true;
 	}
 
 	private void construct(String owner, String sig, MethodTypeDesc d, Val self, Val[] args) {
 		if (w.kind(owner) == Kind.THROWN) {
-			made(self.t().site, World.dotted(self.t().cls) + Arrays.stream(args).filter(a -> a.t().cls != null && a.t().cls.equals(World.STRING) && a.t().text != null).map(a -> ": " + a.t().text).findFirst().orElse(""));
+			made(self.t().site, World.dotted(self.t().cls) + Arrays.stream(args).filter(a -> (World.STRING.equals(a.t().cls) || World.BUILDER.equals(a.t().cls)) && a.t().text != null).map(a -> ": " + a.t().text).findFirst().orElse(""));
 			return;
 		}
 		if (!owner.equals(World.OBJECT) && !owner.equals(World.RECORD)) direct(w.resolve(owner, sig), d, null, self, args);
@@ -94,7 +103,7 @@ abstract class Calls extends Pointers {
 		var held = r != null && object(r);
 		var out = !held ? null : into != null ? into : fresh(r.size);
 		if (held) list.add("ptr noalias " + out);
-		if (self != null) list.add("ptr " + (t.name().equals("<init>") ? self.v() : widened(self, c.layout.room(c.flows.get(here + "this")))));
+		if (self != null) list.add("ptr " + (t.name().equals("<init>") || !object(self.t()) ? self.v() : widened(self, c.layout.room(c.flows.get(here + "this")))));
 		for (int k = 0; k < args.length; k++) {
 			var p = d.parameterType(k);
 			list.add(p.isPrimitive() ? args[k].t().ll + " " + args[k].v() : "ptr " + (object(args[k].t()) ? widened(args[k], c.layout.of(p, here + k).size) : args[k].v()));
@@ -182,6 +191,10 @@ abstract class Calls extends Pointers {
 		}
 		switch (t.key()) {
 			case "java/lang/Enum.ordinal()I" -> push(Ty.I32, ordinal(self.v()));
+			case "java/lang/Enum.name()Ljava/lang/String;", "java/lang/Enum.toString()Ljava/lang/String;" -> {
+				var of = self.t().can.stream().map(w::enumOf).distinct().toList(); if (of.size() > 1) throw new Refusal(Rule.UNSUPPORTED, "the name of a constant that may belong to " + String.join(" or ", of));
+				push(c.layout.ref(World.STRING, Set.of(World.STRING)), of.isEmpty() ? "null" : let("load ptr, ptr " + at(c.data.names(c.constants(of.getFirst())), let("mul i64 " + let("zext i32 " + ordinal(self.v()) + " to i64") + ", 8"))));
+			}
 			case "java/lang/Enum.compareTo(Ljava/lang/Enum;)I" -> push(Ty.I32, let("sub i32 " + ordinal(self.v()) + ", " + ordinal(args[0].v())));
 			case "java/lang/Enum.equals(Ljava/lang/Object;)Z" -> push(Ty.I32, let("zext i1 " + same(self, args[0]) + " to i32"));
 			default -> { return false; }

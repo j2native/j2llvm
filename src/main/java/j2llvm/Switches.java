@@ -16,9 +16,7 @@ abstract class Switches extends Values {
 			case "java/lang/runtime/ObjectMethods.equals" -> equal(World.name((ClassDesc) args.getFirst()));
 			case "java/lang/runtime/ObjectMethods.hashCode" -> hash(World.name((ClassDesc) args.getFirst()));
 			case "java/lang/runtime/ObjectMethods.toString" -> throw new Refusal(Rule.STRING, "toString of " + w.title(World.name((ClassDesc) args.getFirst())));
-			case "java/lang/invoke/StringConcatFactory.makeConcatWithConstants" -> {
-				for (var p : d.typeSymbol().parameterList()) pop(); push(new Ty(World.STRING, Set.of(), 0).text(((String) args.getFirst()).replace('\1', '?')), "null");
-			}
+			case "java/lang/invoke/StringConcatFactory.makeConcatWithConstants" -> { for (var _ : d.typeSymbol().parameterList()) pop(); push(joined(((String) args.getFirst()).replace('\1', '?')), "null"); }
 			default -> throw new Refusal(Rule.UNSUPPORTED, "the bootstrap method " + boot.owner().displayName() + "." + boot.methodName());
 		}
 	}
@@ -64,6 +62,7 @@ abstract class Switches extends Values {
 			mark("E" + n + "_" + i++); var t = p.getValue().type(); var x = at(a.v(), p.getValue().at()); var y = at(b.v(), p.getValue().at()); String hit;
 			switch (w.kind(t)) {
 				case VALUE -> { part(k, p.getKey(), "equals", "(Ljava/lang/Object;)Z", new Val(t, x), new Val(t, y)); hit = let("icmp ne i32 " + num() + ", 0"); }
+				case TEXT -> hit = let("icmp ne i32 " + both("same", "Z", new Val(t, let("load ptr, ptr " + x)), new Val(t, let("load ptr, ptr " + y))) + ", 0");
 				case NUMBER, POINTER -> {
 					x = let("load " + t.ll + ", ptr " + x);
 					y = let("load " + t.ll + ", ptr " + y);
@@ -79,6 +78,8 @@ abstract class Switches extends Values {
 		mark("E" + n + "_no"); while (stack.size() > depth) stack.removeLast();
 		push(Ty.I32, let("load i32, ptr " + r));
 	}
+	/** One of String's own static helpers, for which null is a string like any other. */
+	String both(String name, String result, Val... s) { invoked(Opcode.INVOKESTATIC, World.STRING, name, MethodTypeDesc.ofDescriptor("(" + "Ljava/lang/String;".repeat(s.length) + ")" + result), null, s); return num(); }
 	private void part(String k, String field, String name, String type, Val self, Val... args) {
 		try { virtual(self.t().cls, name, MethodTypeDesc.ofDescriptor(type), self, args); }
 		catch (Refusal r) {
@@ -100,6 +101,7 @@ abstract class Switches extends Values {
 			var p = c.layout.place(k, f.fieldName().stringValue()); var t = p.type(); var d = f.fieldTypeSymbol(); var x = at(a.v(), p.at());
 			switch (w.kind(t)) {
 				case VALUE -> part(k, "." + f.fieldName().stringValue(), "hashCode", "()I", new Val(t, x));
+				case TEXT -> push(Ty.I32, both("hash", "I", new Val(t, let("load ptr, ptr " + x))));
 				case NUMBER -> {
 					push(t, let("load " + t.ll + ", ptr " + x));
 					var box = World.name(d.equals(ConstantDescs.CD_int) ? ConstantDescs.CD_Integer : d.equals(ConstantDescs.CD_char) ? ConstantDescs.CD_Character : ClassDesc.of("java.lang." + Character.toUpperCase(d.displayName().charAt(0)) + d.displayName().substring(1)));
@@ -112,6 +114,10 @@ abstract class Switches extends Values {
 		push(Ty.I32, r);
 	}
 
+	/** Text that exists only as the message of an exception: what is in it is known as far as it can be while compiling. */
+	static Ty joined(String text) { return new Ty(World.BUILDER, Set.of(), 0).text(text); }
+
 	abstract void invoke(Opcode op, String owner, String name, MethodTypeDesc d);
+	abstract void invoked(Opcode op, String owner, String name, MethodTypeDesc d, Val self, Val... args);
 	abstract void virtual(String owner, String name, MethodTypeDesc d, Val self, Val... args);
 }

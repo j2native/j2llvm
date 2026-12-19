@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Do the tests notice a wrong compiler? Each line below breaks one thing in the sources; the tests must fail for every one.
 # A mutant that survives names a hole in the tests. Run from the project folder, with nothing uncommitted under src/main.
+# ONLY=<regular expression> takes the lines that match it.
 set -u
 mutants=$(cat <<'M'
 Arith.java|63 : 31|63 : 63|shift counts of int are not masked to 5 bits
@@ -28,13 +29,19 @@ Calls.java|"max", "smax"|"max", "umax"|Math.max
 Calls.java|"min", "minimum"|"min", "maximum"|Math.min of floats
 Statics.java|bad.put(c, why);|bad.put(c, "");|start-up code that fails or has effects
 Emit.java|if (a == Kind.POINTER && b != a)|if (false)|an Address taken for an object
-../j2n/Names.java|if (tag == 5 || tag == 6) i++;||a class with TeaVM's names that holds a long
+Data.java|return s == s.intern() ?|return true ?|a string made while compiling is taken for a literal
+../tjdk/java/lang/TTables.java|step == 1 ¦¦ moves(to, last + 1, 0)|true|runs of letters that change case
+../tjdk/java/lang/TString.java|if (a == null ¦¦ b == null) return false;||a null string in a record
+../tjdk/java/lang/TString.java|h = 31 * h|h = 33 * h|the hash of a string
+../j2n/Names.java|if (tag == 5 ¦¦ tag == 6) i++;||a class with TeaVM's names that holds a long
 rt/Remainder.java|ea > 0 ?|ea >= 0 ?|a remainder that is very small
 rt/Memory.java|i = n;|i = n - 1;|memmove loses a byte
 M
 )
 cp -r src/main target/main-before; survived=0
 while IFS='|' read -r file from to what; do
+	[[ "$file|$what" =~ ${ONLY:-.} ]] || continue
+	from=${from//¦/|}; to=${to//¦/|}          # ¦ stands for | in the code
 	f="src/main/java/j2llvm/$file"
 	FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$f"
 	if cmp -s "$f" "target/main-before/java/j2llvm/$file"; then echo "NOT APPLIED  $what"; continue; fi

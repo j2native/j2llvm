@@ -25,6 +25,7 @@ public final class Compiler {
 	private final List<Refusal> refusals = new ArrayList<>();
 	private final Map<String, Object[]> enums = new HashMap<>();
 	private final Map<String, String> texts = new LinkedHashMap<>();
+	private final Map<String, Refusal> needing = new HashMap<>();          // methods of tjdk that cannot work in this program: refused where they are called
 
 	public Compiler(List<byte[]> program, Target target, boolean messages) { this(program, target, messages, null); }
 	/** With a set of names: only those functions, and for the linker's eyes only. */
@@ -43,22 +44,25 @@ public final class Compiler {
 		}
 		refuse(); var out = new StringBuilder(); long before;
 		do {
-			before = known(); out.setLength(0); refusals.clear(); data.globals.clear(); declares.clear(); texts.clear();
+			before = known(); out.setLength(0); refusals.clear(); data.clear(); declares.clear(); texts.clear();
 			for (int i = 0; i < order.size(); i++) out.append(translate(order.get(i)));
 		} while (before != known());
 		refuse(); exports.forEach((name, m) -> out.append(export(name, m)));
 
 		var ir = new StringBuilder("target triple = \"" + target.triple + "\"\n\n"); declares.values().forEach(d -> ir.append(d).append('\n')); ir.append('\n');
-		data.globals.forEach((n, v) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append(", align 8\n"));
+		data.globals.forEach((n, v) -> ir.append(n).append(" = ").append(v).append(", align 8\n"));
 		texts.forEach((v, n) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append('\n'));
 		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable null_pointer_is_valid" + (small.isEmpty() ? "" : " " + small) + (inner != null ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { nounwind uwtable cold noinline noreturn }\n").toString();
 	}
-	private long known() { return flows.version * 1_000_000L + order.size() * 1000L + w.made.size(); }
+	private long known() { return flows.version * 1_000_000L + (order.size() + needing.size()) * 1000L + w.made.size(); }
 	private void refuse() { if (!refusals.isEmpty()) throw new Refused(refusals); }
 
 	private String translate(Method m) {
-		Fn f = null;
-		try { f = new Fn(this, m); return f.text(); } catch (Refusal r) { r.where = locate(m, f == null ? 0 : f.line); refusals.add(r); return ""; }
+		Fn f = null; if (needing.containsKey(m.key())) return "";
+		try { f = new Fn(this, m); return f.text(); } catch (Refusal r) {
+			if (w.ours.contains(m.owner()) && Set.of(Rule.STRING, Rule.ARRAY, Rule.LIBRARY).contains(r.rule)) { needing.put(m.key(), new Refusal(r.rule, "in " + World.dotted(m.owner()) + "." + m.name())); return ""; }
+			r.where = locate(m, f == null ? 0 : f.line); refusals.add(r); return "";
+		}
 		catch (RuntimeException e) { throw new IllegalStateException("j2llvm itself failed in " + m.key() + " at " + locate(m, f == null ? 0 : f.line), e); }
 	}
 	/** The place in the programmer's own code: when library code is at fault, the call that led there. */
@@ -104,6 +108,7 @@ public final class Compiler {
 
 	/** Puts a method on the list of those to compile. */
 	void need(Method m, Emit by) {
+		var need = needing.get(m.key()); if (need != null) throw new Refusal(need);
 		if (reached.containsKey(m.key())) return; var no = banned(m); if (no != null) throw no;
 		data.statics.ready(m.owner(), World.dotted(m.owner()));
 		reached.put(m.key(), m);
@@ -114,13 +119,14 @@ public final class Compiler {
 	Refusal banned(Method m) {
 		var o = m.owner(); var what = World.dotted(o) + "." + m.name();
 		if (o.equals(World.OBJECT) || o.equals(World.ENUM)) return switch (m.name()) {
-			case "ordinal", "compareTo" -> null;
+			case "ordinal", "compareTo", "name" -> null;
+			case "toString" -> o.equals(World.ENUM) ? null : new Refusal(Rule.STRING, what);
 			case "equals" -> o.equals(World.ENUM) ? null : new Refusal(Rule.IDENTITY, what);
-			case "name", "toString", "valueOf" -> new Refusal(Rule.STRING, what);
+			case "valueOf" -> new Refusal(Rule.STRING, what);
 			case "getDeclaringClass", "describeConstable", "clone", "finalize" -> new Refusal(Rule.UNSUPPORTED, what);
 			default -> new Refusal(Rule.IDENTITY, what);
 		};
-		return w.user.contains(o) || o.contains("$$L") || o.startsWith("j2llvm/rt/") || w.isInterface(o) || World.BOXES.contains(o) || PURE.contains(o) ? null : new Refusal(Rule.LIBRARY, what);
+		return w.user.contains(o) || w.ours.contains(o) || o.contains("$$L") || o.startsWith("j2llvm/rt/") || w.isInterface(o) || World.BOXES.contains(o) || PURE.contains(o) ? null : new Refusal(Rule.LIBRARY, what);
 	}
 
 	Object[] constants(String c) {

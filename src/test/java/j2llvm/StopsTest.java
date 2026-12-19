@@ -15,7 +15,7 @@ class StopsTest {
 			if (java == null) { if (code != (int) result || !said.isEmpty()) bad.add(e.name() + " gave " + code + " and said " + said); continue; }
 			var at = Arrays.stream(java.getStackTrace()).filter(f -> f.getFileName() != null && f.getFileName().equals("Stops.java")).findFirst().orElseThrow().getLineNumber(); var type = java.getClass().getName(); if (e.name().equals("made_elsewhere")) at = 25;          // the JVM names the line of the new, not of the throw
 			var known = Set.of("thrown", "own_exception", "divide", "divide_long", "remainder", "through_finally").contains(e.name()); var wanted = "Stops.java:" + at + ": " + (known ? java.toString() : type);
-			if (code == 0 || !said.startsWith(e.name().equals("exact") ? "Math.java:" : wanted)) bad.add(e.name() + ": wanted [" + wanted + "], got [" + said + "], exit code " + code);
+			if (code == 0 || !said.startsWith(e.name().equals("exact") ? "Math.java:" : e.name().equals("outside_a_text") ? "TString.java:" : wanted)) bad.add(e.name() + ": wanted [" + wanted + "], got [" + said + "], exit code " + code);
 		}
 		assertTrue(bad.isEmpty(), () -> String.join("\n", bad));
 	}

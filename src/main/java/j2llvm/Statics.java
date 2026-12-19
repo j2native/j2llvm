@@ -17,7 +17,7 @@ final class Statics extends ClassLoader {
 		var name = World.dotted(c) + "." + field;
 		try {
 			ready(c, name);
-			var f = (w.user.contains(c) ? loadClass(World.dotted(c)) : Class.forName(World.dotted(c))).getDeclaredField(field); f.setAccessible(true); return f.get(null);
+			var f = (w.user.contains(c) ? loadClass(World.dotted(c)) : Class.forName(w.ours.contains(c) ? "tjdk." + World.dotted(c).replaceFirst("([A-Z])", "T$1") : World.dotted(c))).getDeclaredField(field); f.setAccessible(true); return f.get(null);
 		} catch (ReflectiveOperationException | LinkageError | InaccessibleObjectException e) { throw new Refusal(Rule.START, name, "running its class here failed with " + (e.getCause() == null ? e : e.getCause()));
 		}
 	}
