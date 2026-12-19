@@ -2,7 +2,7 @@
 
 Java class files to small native libraries and programs, through LLVM loaded in the JVM. No C compiler, no garbage collector, no runtime: what comes out is the code you wrote, and nothing beside it.
 
-Write plain Java, run and debug it on the JVM, and compile the same class files when you want them native:
+You write plain Java, run and debug it on the JVM, and compile the same class files when you want them native:
 
 ```java
 import org.teavm.interop.*;
@@ -27,13 +27,52 @@ class Shapes {
 java -jar j2llvm-all.jar classes -o shapes.dll
 ```
 
-`shapes.dll` is 2 KB. Its loop makes an object on every turn and touches no memory: LLVM keeps the objects in registers.
+The library is 2,560 bytes. The loop makes an object on every turn, and the objects are nowhere to be found in the machine code: LLVM keeps them in registers, and here even works on several turns at once.
 
-## How objects live without a heap
+**State:** stage 1 of 3, an experiment that works. It compiles arithmetic, native memory and objects without a heap. It does not compile strings, collections or run-time arrays yet, and says so instead of guessing. Windows x64 is where it runs and is tested; see [Not there yet](#not-there-yet).
 
-An object is a value: its class number and its fields, on the stack, or inside the object that holds it. Nothing is allocated, so nothing has to be freed. This works for records, sealed types, pattern switches, interface and virtual calls, default methods, enums with fields and bodies, lambdas and method references, generic records, boxed numbers, and tables in `static final` fields.
+- [Goals](#goals) · [The short answer: against C and Rust](#the-short-answer-against-c-and-rust) · [Objects without a heap](#objects-without-a-heap) · [The experiments](#the-experiments) · [C, Rust and this, side by side](#c-rust-and-this-side-by-side) · [What the experiments caught](#what-the-experiments-caught) · [Not there yet](#not-there-yet) · [Use it](#use-it) · [How it works](#how-it-works)
 
-A copy must never be noticed. Where it would be, the compiler refuses, names the line and the reason, and says what to write instead:
+## Goals
+
+1. **Java for the parts people leave Java for:** video and audio engines, number kernels, real-time threads, small tools. As fast as C, as small as C.
+2. **Keep the language.** Records, sealed types, pattern switch, interfaces, enums, generics and lambdas, also where there is no heap and no collector.
+3. **The same meaning as on the JVM.** The same class files run in both places. Where native code would behave differently, the compiler refuses. It never differs in silence.
+4. **Nothing to install but a JDK.** One pinned LLVM is fetched once and checked.
+
+Not a goal: all of Java, native. Whole applications belong on the JVM, which calls these libraries through the Foreign Function and Memory API.
+
+## The short answer: against C and Rust
+
+All three go through LLVM, so the interesting question is whether Java's front half costs anything. Measured with the programs in [`bench`](bench), all built and timed by one script:
+
+| time, the best tenth of the runs | j2llvm | C | Rust | JVM |
+|---|---|---|---|---|
+| records of a sealed type, pattern switch; one turn | **2.41 ns** | 2.29 | 2.27 | 13.85 |
+| an enum with a lambda in each constant; one turn | **3.57 ns** | 3.60 | 2.96 | 20.61 |
+| lambdas that wrap lambdas; one turn | **2.64 ns** | 2.58 | 2.46 | 2.41 |
+| colour kernel, as written; one frame | **15.1 ms** | 14.7 | 14.6 |  |
+| colour kernel, vectorised; one frame | **1.85 ms** | 1.88 | 1.84 |  |
+| colour kernel, vectorised, for this processor; one frame | **0.485 ms** | 0.485 | 0.463 |  |
+
+| library, stripped, bytes | j2llvm | C without its runtime | C as usual | Rust `no_std` | Rust as usual |
+|---|---|---|---|---|---|
+| shapes | **2,048** | 2,048 | 8,704 | 2,560 | 285,184 |
+| functions | **2,560** | 2,560 | 8,704 | 3,584 | 285,696 |
+| colour | **4,608** | 4,608 | 11,264 | 9,728 | 287,744 |
+| a program: counts primes, prints a line | **2,560** | | 10,752 | | 298,496 |
+
+- **Speed:** level with C to 5% behind it by the best tenth of the runs; by the middle one, up to 11% behind in the first row. Rust is level as well, and in one loop, the enum, it takes 17% less time than both. Against the JVM: 5.8 times as fast where objects are made and taken apart, level where the JVM manages to dissolve the lambdas itself.
+- **Size:** the same as C without its runtime, to the byte. So the small files are not cleverer code: C and Rust normally carry their start-up and their library along, and here there is nothing to carry. C can do the same by hand.
+- **Build time:** slower. One and a half to two seconds with the start of the JVM, where clang takes about 0.6 and rustc about 0.8.
+
+## Objects without a heap
+
+An object is a value: its class number and its fields, on the stack, or inside the object that holds it. Nothing is allocated, so nothing has to be freed. The compiler sees the whole program, so a call through an interface is a switch over the classes that really reach that place, with a direct call in each arm, and LLVM dissolves the rest.
+
+**Works:** records, sealed types, pattern switch with guards and nested patterns, interface and virtual calls, default methods, abstract classes, enums with fields and bodies, lambdas and method references, also ones that wrap each other, `java.util.function`, generic records, boxed numbers, `equals` and `hashCode` of records, tables in `static final` fields, and the JDK's own arithmetic (`Math`, `Integer`, `Long`, `Float`, ...), compiled from the JDK's class files.
+
+**A copy must never be noticed.** Where it would be, the compiler refuses, names the line and the reason, and says what to write instead:
 
 ```
 Counter.java:11: [V3-shared] 'Counter' can change after it is made, and here a second copy of it would be needed (stored in a second variable).
@@ -41,26 +80,148 @@ Counter.java:11: [V3-shared] 'Counter' can change after it is made, and here a s
     Instead: Make it a record and build a new one for each change, or keep it in one local variable and pass it to methods, which is allowed.
 ```
 
-Refused, each with its own message: arrays made at run time, strings as values, collections and other library code, `null` for an object, `==` between objects, a changing object under two names, a structure that contains itself, changing static fields, and `catch`. An exception stops the program with its class, its message and its line.
+**Refused,** each with its own message: arrays made at run time, strings as values, collections and other library code, `null` for an object, `==` between objects, a changing object under two names, a structure that contains itself, changing static fields, and `catch`. An exception stops the program with its class, its message and its line, as in `Engine.java:52: java.lang.ArithmeticException: / by zero`.
 
-`static final` values are computed once, when the program is compiled, by running the class's own start-up code on the JVM. Start-up code that could give another result on another day (the clock, files, random numbers) is refused.
+**`static final` values** are computed once, when the program is compiled, by running the class's own start-up code on the JVM. Start-up code that could give another result on another day (the clock, files, random numbers) is refused.
 
-## Arithmetic
+**Arithmetic is exactly Java's.** Integers wrap, shifts mask their count, division by zero stops, and `float` and `double` round after every operation. C compilers may fuse `a * b + c` into one operation with one rounding; in Java that is written `Math.fma`, and then it is one instruction here too (`--cpu x86-64-v3` or later).
 
-Exactly Java's: integers wrap, shifts mask their count, division by zero stops, `float` and `double` round after every operation. C compilers fuse `a * b + c` into one operation with one rounding, which is faster and gives other results; Java says so explicitly, with `Math.fma`, and then it is one instruction here too (`--cpu x86-64-v3` or later).
+## The experiments
 
-## Native memory and C
+One Windows 11 laptop (Ryzen 5800H) in December 2026, LLVM 23.1.8 here, clang 23.1.1, rustc 1.100, JDK 25. It is a working computer, busy and warm while this was measured, not a test bench. So every version of a program runs many times in random order, and the tables give the time that the best tenth of the runs stayed under, and the middle one. Compare within a row; the times themselves would be shorter on a quiet computer.
 
-`Address`, `@Import` and `@Export` are the names of [TeaVM](https://teavm.org)'s `teavm-interop`, so the same source also builds with TeaVM. `Address` is a C pointer. `@Export(name = "x")` makes a static method a C function; `@Import(name = "x")` calls one. Bindings for C libraries are generated with jextract-teavm, not typed.
+### 1. Does Java's front half cost anything in a tight loop?
 
-## What it needs
+**Question.** A video player's colour conversion (BT.709 YUV 4:2:0 to BGRA, fixed point, a 608-column crop of a 1920x1080 frame), once as one would write it and once over pixel pairs, which LLVM can vectorise. The Java source also builds with TeaVM and is not changed for this compiler.
 
-JDK 25 on Windows x64. The first run fetches one pinned LLVM and linker (four files, 34 MB, checked by SHA-256) into `~/j2native/j2llvm`. Options: `--target` (Windows and Linux, x64 and ARM64), `--cpu`, `--entry` for a program instead of a library, `--keep` to see LLVM's text and the assembly.
+**Result.** The pixels are the same, every byte: 48 runs of this compiler's library (both forms, two flag sets, 1 and 8 threads, random and realistic frames, three rounds), in an audit of 336 runs of C, Rust, TeaVM, the JVM and this, without one difference.
 
-## How it is tested
+| ms a frame: best tenth / middle | j2llvm | C | Rust |
+|---|---|---|---|
+| as written, any x64 processor | 15.12 / 17.06 | 14.67 / 16.53 | 14.59 / 16.73 |
+| as written, this processor | 10.69 / 11.39 | 10.31 / 10.88 | 11.14 / 11.82 |
+| pairs, any x64 processor | 1.85 / 2.50 | 1.88 / 2.46 | 1.84 / 2.38 |
+| pairs, this processor | 0.48 / 0.63 | 0.48 / 0.63 | 0.46 / 0.61 |
 
-Random programs are compiled once by javac and run twice, on the JVM and natively, and every result is compared: one kind over all of Java's arithmetic with the numbers where it breaks, one over objects. Beside them, one program for each feature and one for each refusal. `mvn test`; more random programs with `-Dprograms=200 -Dseed=1`.
+In the same audit TeaVM's C route, without a collector, gave a library of 79,872 bytes. The JVM ran the pairs form at about a quarter of the speed (91 frames a second against 368, middle of three on one thread), because its compiler does not vectorise this loop.
+
+### 2. What do objects cost without a heap?
+
+**Question.** A sealed interface, three records, a pattern switch and an interface call: an object is made, matched and measured on every turn, 20 million turns at a time. The C twin is a tagged union, the Rust twin an `enum` with `match`.
+
+| ns a turn: best tenth / middle | j2llvm | C | Rust | JVM |
+|---|---|---|---|---|
+| one object made, matched, measured | 2.41 / 3.10 | 2.29 / 2.79 | 2.27 / 2.75 | 13.85 / 17.04 |
+
+The machine code of the Java loop uses registers only: no memory access, no call.
+
+### 3. What do enums and lambdas cost?
+
+**Question.** An enum with a lambda in each constant, called through a record made on every turn (`steps`); and lambdas that capture a number and wrap another lambda, made on every turn (`wrapped`). C uses a `switch` and plain functions, Rust a `match` and closures.
+
+| ns a turn: best tenth / middle | j2llvm | C | Rust | JVM |
+|---|---|---|---|---|
+| `steps` | 3.57 / 3.98 | 3.60 / 3.88 | 2.96 / 3.45 | 20.61 / 21.81 |
+| `wrapped` | 2.64 / 3.03 | 2.58 / 3.01 | 2.46 / 2.97 | 2.41 / 2.80 |
+
+In `wrapped` the lambdas are gone from the machine code: a few additions and shifts, no call. That is also where the JVM's own compiler is at its best.
+
+### 4. Speech-model kernels
+
+**Question.** Matrix tiles, half-float conversion and 8-bit dot products over native memory, against C (AVX2, FMA) and against TeaVM's C. Microseconds a call, best of nine; the checksums are equal everywhere.
+
+| kernel | C | TeaVM, then clang | j2llvm |
+|---|---|---|---|
+| transpose | 9 | 8 | 7 |
+| half to float | 3 | 36 | 3 |
+| half to float, in two passes | | 4 | 4 |
+| 8-bit dot product | 64 | 63 | 53 |
+| 8-bit dot product, eight lanes | 15 | 11 | 27, with `Math.fma` 16 |
+| matrix tile, sums in 32 locals | | 36 | 34 |
+| matrix tile, sums in 8 locals | | 124 | 99 |
+| matrix tile, sums in memory | 36 | 619 | 496 |
+
+Two lines need an explanation. **The eight lanes:** C fuses the multiplication and the addition and Java may not; C told not to fuse takes 25. **The last line:** C keeps its 32 sums in a local array. Java without a heap has no local arrays, so the sums lie in native memory, and LLVM must assume that they overlap with the input. With the sums in local variables it is as fast as C.
+
+Rust was not measured on these. Inferred: on the eight lanes it should stand where C without fusing stands, about 25, since Rust does not fuse on its own either and uses the same LLVM; on the last line where C stands, since it has local arrays.
+
+### 5. Is it the same program as on the JVM?
+
+**Question.** Speed is worth nothing if a result is different once in a million. So random programs are compiled once by javac and run twice, on the JVM and natively, with every value they assign folded into the result.
+
+- Arithmetic: 200 programs, 240,000 calls, no difference. Every operator, conversion and comparison also runs over all pairs of some twenty extreme numbers (`MIN_VALUE`, `-0.0`, the smallest subnormal, infinities, NaN).
+- Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
+- One program for each feature (11), one for each kind of refusal (15, with the exact line and rule), and 16 programs that must stop with Java's exception at Java's line.
+- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 21 faults in the compiler, one at a time. All 21 are noticed. In the first version of the tests it was 12 of 19, see below.
+
+### 6. Other systems
+
+The Linux x64 library, built on Windows from the same class files, gives the same pixels and the same sums under WSL, and stops with the same messages. Libraries for ARM64 (Linux and Windows) are built, but have never been run.
+
+## C, Rust and this, side by side
+
+| | C | Rust | Java through j2llvm |
+|---|---|---|---|
+| speed | the measure | level with C, faster in one loop | level with C to 5% behind |
+| smallest library, the three above | 2 to 5 KB, without its runtime | 2.5 to 10 KB, `no_std` | 2 to 5 KB |
+| as usually built | 9 to 11 KB | about 285 KB | the same 2 to 5 KB |
+| integer overflow | undefined for signed numbers | stops in debug builds, wraps in release | always wraps |
+| division by zero | undefined | stops | stops, with the line |
+| `a * b + c` on floats | may be fused | never fused | never fused; `Math.fma` |
+| types with cases | union and tag, by hand | `enum` and `match`, checked complete | sealed types and pattern switch, checked complete |
+| memory of objects | by hand | ownership and borrowing, checked | values only; no pointer to an object exists |
+| native memory, arrays | unchecked | slices checked, raw pointers unchecked | `Address` is unchecked, like a C pointer; tables are checked |
+| data races | possible | refused by the compiler | possible through `Address` |
+| heap, strings, collections | yes | yes | not yet |
+| debugging | native debugger | native debugger | any Java debugger, on the JVM, with the same class files |
+
+Plainly: **Rust gives more.** It has a heap, a library, safe slices and a compiler that refuses data races. What this offers is that it is Java: the language, the IDE, the tests and the debugger you already have, and the same code on both sides of a program whose other half runs on the JVM.
+
+## What the experiments caught
+
+1. **"Needs only a JDK" was not true at first.** LLVM's library needs `libc++.dll`, and Windows was quietly taking it from the clang folder on the `PATH`. Only the run with an empty `PATH` showed it.
+2. **A steady 4% behind C.** javac writes `x < 0 ? 0 : x > 255 ? 255 : x` as three jumps to one place, and LLVM no longer saw a minimum and a maximum in them. One clean-up pass before LLVM's own pipeline, and it does. Two earlier explanations, wrapping arithmetic and the index calculation, were tested and were wrong.
+3. **Lambdas around lambdas were refused,** because a field of an interface type was given room for everything the type could be. Now the compiler follows which classes really reach each field, which also made generic records work.
+4. **The first random tests looked at too little.** Of 19 planted faults, seven went unnoticed, NaN in comparisons among them (two of the seven turned out to be harmless).
+5. **Start-up code with an effect, in a class whose fields nobody reads,** would have been skipped in silence. Now it is refused.
+
+## Not there yet
+
+- **A heap:** arrays, strings, collections and objects with an identity. Planned as a region that is freed as a whole, not as a collector.
+- **`catch`,** changing static fields, threads and atomics, C functions that call back into Java.
+- **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
+- **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
+- **Hosts:** the compiler itself runs on Windows x64 only. ARM64 output has never been run. No macOS.
+- **No Maven plugin and no release** yet.
+
+## Use it
+
+Needs JDK 25 on Windows x64. The names `Address`, `@Export` and `@Import` come from [TeaVM](https://teavm.org)'s small `teavm-interop` library (`org.teavm:teavm-interop` on Maven Central), so the same source also builds with TeaVM.
+
+```
+git clone https://github.com/j2native/j2llvm && cd j2llvm
+mvn package -DskipTests
+java -jar target/j2llvm-0.1-SNAPSHOT-all.jar <folders or jars with class files> -o my.dll
+```
+
+The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`: four files, 34 MB, each checked against a SHA-256 in the source.
+
+- `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
+- `@Import(name = "x")` calls a C function. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
+- Code that uses `Address` needs a version of that class for the JVM when you run it there. The tests have [one](src/test/java/org/teavm/interop/Address.java), over the Foreign Function and Memory API.
+- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works; `--entry` makes a program instead of a library; `--keep` leaves LLVM's text and the assembly beside the result.
+
+`mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit, which live in a [TeaVM fork](https://github.com/j2native/teavm).
+
+## How it works
+
+1. **Read** the class files with the JDK's own `java.lang.classfile`, from the exported methods on, and only what they reach. A lambda becomes an ordinary class first.
+2. **Follow the classes:** the program is translated again and again until no field, parameter or result is reached by a class that was not known there before. Then every object has its size and every call its targets.
+3. **Write LLVM's text.** Locals, stack entries and objects all lie on the stack; LLVM's first pass turns them into registers, so no data-flow analysis is needed here.
+4. **LLVM**, loaded into the same JVM through FFM (bindings by jextract), optimises and writes the object file. **lld** links it.
+
+The compiler is about 2,100 lines of Java. Its runtime is Java too, compiled by itself and linked only when needed: the message of an exception, `%` on floats, and the memory functions that LLVM calls on its own.
 
 ## Licence
 
-Apache License 2.0.
+Apache License 2.0. Not affiliated with TeaVM, LLVM or Oracle.
