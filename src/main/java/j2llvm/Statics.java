@@ -30,12 +30,15 @@ final class Statics extends ClassLoader {
 	}
 
 	@Override protected Class<?> findClass(String name) throws ClassNotFoundException {
-		var c = name.replace('.', '/'); if (!w.user.contains(c)) throw new ClassNotFoundException(name);
+		var c = name.replace('.', '/'); if (c.equals(World.ADDRESS) || c.equals(World.FUNCTION)) return nameOnly(name); if (!w.user.contains(c)) throw new ClassNotFoundException(name);
 		var b = w.classes.get(c); var bytes = lambdas(c).isEmpty() && kept(c).isEmpty() ? w.bytes.get(c) : rewritten(c, b);
 		return defineClass(name, bytes, 0, bytes.length);
 	}
 
-	/** The same class with each lambda replaced by the class that stands for it in the compiled program, so that both hold the same objects. */
+	/** So that a class with a field of this type can be loaded. Start-up code that uses an Address is refused before it runs. */
+private Class<?> nameOnly(String name) { var b = ClassFile.of().build(ClassDesc.of(name), k -> k.withFlags(AccessFlag.PUBLIC, AccessFlag.ABSTRACT)); return defineClass(name, b, 0, b.length); }
+
+/** The same class with each lambda replaced by the class that stands for it in the compiled program, so that both hold the same objects. */
 	private byte[] rewritten(String c, ClassModel m) {
 		var types = ClassHierarchyResolver.ofResourceParsing((ClassDesc d) -> {
 			var b = w.bytes.get(World.name(d)); return b == null ? null : new ByteArrayInputStream(b);

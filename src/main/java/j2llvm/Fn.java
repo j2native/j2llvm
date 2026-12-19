@@ -199,7 +199,10 @@ final class Fn extends Calls {
 		}
 		var all = new ArrayList<>(a); all.addAll(b); if (!n.equals("SWAP")) all.addAll(a);
 		for (var v : all) if (object(v.t())) {
-			if (changing(v.t()) || v.t().site != 0) throw new Refusal(Rule.UNSUPPORTED, "an assignment inside an expression, with an object that can change");
+			if (changing(v.t()) || v.t().site != 0) {
+				if (a.contains(v) && !n.equals("SWAP")) throw new Refusal(Rule.UNSUPPORTED, "an assignment inside an expression, with an object that can change");
+				push(v.t(), v.v()); continue;          // only moved, as in text[at++] where 'at' is a field: there is still one
+			}
 			var o = fresh(v.t().size);
 			copy(o, v.v(), v.t().size);
 			push(v.t().from(Ty.TEMP), o);

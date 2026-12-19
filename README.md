@@ -156,7 +156,7 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - Arithmetic: 200 programs, 240,000 calls, no difference. Every operator, conversion and comparison also runs over all pairs of some twenty extreme numbers (`MIN_VALUE`, `-0.0`, the smallest subnormal, infinities, NaN).
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
 - One program for each feature (11), one for C functions called by their address, one for each kind of refusal (16, with the exact line and rule), and 16 programs that must stop with Java's exception at Java's line.
-- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 24 faults in the compiler, one at a time. All 24 are noticed. In the first version of the tests it was 12 of 19, see below.
+- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 26 faults in the compiler, one at a time. All 26 are noticed. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
 
