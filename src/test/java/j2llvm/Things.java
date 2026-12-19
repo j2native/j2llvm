@@ -35,7 +35,7 @@ final class Things extends Numbers {
 
 	/** A number out of every part of an object, through record patterns, so that nothing can differ unseen. */
 	private void hashes(StringBuilder s) {
-		s.append("\tstatic long h(int v) { return v * 31L; }\n\tstatic long h(long v) { return v ^ v >>> 17; }\n\tstatic long h(boolean v) { return v ? 5 : 3; }\n\tstatic long h(float v) { return Float.floatToIntBits(v); }\n\tstatic long h(double v) { return Double.doubleToLongBits(v); }\n\tstatic long h(Mix m) { return m.mix(3, 1L << 40); }\n\tstatic long h(Count_ c) { return c.n() * 7L + c.sum(); }\n");
+		s.append("\tstatic long h(Mix m) { return m.mix(3, 1L << 40); }\n\tstatic long h(Count_ c) { return c.n() * 7L + c.sum(); }\n");
 		enums.keySet().forEach(e -> s.append("\tstatic long h(").append(e).append(" v) { return switch (v) { ").append(enums.get(e).stream().skip(1).map(n -> "case " + n + " -> v.w + " + r.nextInt(99) + "; ").collect(Collectors.joining())).append("default -> v.big + v.ordinal() + v.op.mix(v.w, 2); }; }\n"));
 		records.forEach((n, p) -> s.append("\tstatic long h(").append(n).append(" v) { return ").append(p.stream().map(x -> "h(v." + x.name() + "())").reduce(String.valueOf(r.nextInt(99)), (a, b) -> "(" + a + ") * 31 + " + b)).append("; }\n"));
 		sealed.forEach((n, all) -> {
@@ -67,11 +67,11 @@ final class Things extends Numbers {
 		if (r.nextInt(3) == 0) return false;
 		var mine = vars.stream().filter(v -> v.writable() && !v.type().equals("Count") && (v.type().equals("Mix") || records.containsKey(v.type()) || enums.containsKey(v.type()) || sealed.containsKey(v.type()))).toList();
 		switch (r.nextInt(8)) {
-			case 0, 1 -> { var t = kind(); var v = "o" + names++; out.append(tab).append(t).append(" ").append(v).append(" = ").append(expr(t, 3)).append(";\n"); vars.add(new Var(t, v, r.nextBoolean())); }
-			case 2, 3 -> { if (mine.isEmpty()) return false; var v = pick(mine); out.append(tab).append(v.name()).append(" = ").append(expr(v.type(), 3)).append(";\n"); }
-			case 4 -> { if (mine.isEmpty()) return false; var v = pick(mine); var x = "n" + names++; out.append(tab).append("long ").append(x).append(" = two(").append(v.name()).append(", ").append(v.name()).append(" = ").append(expr(v.type(), 2)).append(", ").append(v.name()).append(");\n"); pairs.add(v.type()); vars.add(new Var("long", x, true)); }
-			case 5 -> { if (r.nextBoolean()) { var v = "f" + names++; var t = type(); out.append(tab).append("final ").append(t).append(" ").append(v).append(" = ").append(cast(t, 3)).append(";\n"); vars.add(new Var(t, v, false)); return true; } var v = "c" + names++; out.append(tab).append("Count ").append(v).append(" = new Count(").append(cast("int", 2)).append(");\n"); vars.add(new Var("Count", v, false)); }
-			case 6 -> { var c = vars.stream().filter(v -> v.type().equals("Count")).toList(); if (c.isEmpty()) return false; out.append(tab).append(pick(c).name()).append(r.nextBoolean() ? ".add(" + cast("long", 2) : ".keep(" + expr("Low", 2)).append(");\n"); }
+			case 0, 1 -> { var t = kind(); var v = "o" + names++; out.append(tab).append(t).append(" ").append(v).append(" = ").append(expr(t, 3)).append(";\n"); vars.add(new Var(t, v, r.nextBoolean())); seen(tab, v); }
+			case 2, 3 -> { if (mine.isEmpty()) return false; var v = pick(mine); out.append(tab).append(v.name()).append(" = ").append(expr(v.type(), 3)).append(";\n"); seen(tab, v.name()); }
+			case 4 -> { if (mine.isEmpty()) return false; var v = pick(mine); var x = "n" + names++; out.append(tab).append("long ").append(x).append(" = two(").append(v.name()).append(", ").append(v.name()).append(" = ").append(expr(v.type(), 2)).append(", ").append(v.name()).append(");\n"); pairs.add(v.type()); vars.add(new Var("long", x, true)); seen(tab, x); }
+			case 5 -> { if (r.nextBoolean()) { var v = "f" + names++; var t = type(); out.append(tab).append("final ").append(t).append(" ").append(v).append(" = ").append(cast(t, 3)).append(";\n"); vars.add(new Var(t, v, false)); seen(tab, v); return true; } var v = "c" + names++; out.append(tab).append("Count ").append(v).append(" = new Count(").append(cast("int", 2)).append(");\n"); vars.add(new Var("Count", v, false)); }
+			case 6 -> { var c = vars.stream().filter(v -> v.type().equals("Count")).toList(); if (c.isEmpty()) return false; out.append(tab).append(pick(c).name()).append(r.nextBoolean() ? ".add(" + cast("long", 2) : ".keep(" + expr("Low", 2)).append(");\n"); var v = vars.stream().filter(x -> x.type().equals("Count")).toList().getLast().name(); seen(tab, v + ".look()"); seen(tab, v + ".last"); }
 			default -> { if (depth <= 0) return false; var t = pick(List.of("Low", "High")); var v = "t" + names++; out.append(tab).append("if (((").append(t).append(") ").append(expr(t, 2)).append(") instanceof ").append(sealed.get(t).getFirst()).append(" ").append(v).append(") {\n"); vars.add(new Var(sealed.get(t).getFirst(), v, false)); block(depth - 1, 2, tab + "\t"); vars.removeIf(x -> x.name().equals(v)); out.append(tab).append("}\n"); }
 		}
 		return true;

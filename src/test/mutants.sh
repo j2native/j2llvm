@@ -10,16 +10,18 @@ Arith.java|nan ? "ugt" : "ogt"|nan ? "ogt" : "ogt"|NaN in a > comparison
 Arith.java|"zext i16 " + let("trunc i32 "|"sext i16 " + let("trunc i32 "|char is signed
 Arith.java|"select i1 " + minus + ", " + t.ll + " " + neg|"select i1 " + minus + ", " + t.ll + " " + q|MIN_VALUE / -1
 Emit.java|detach(k, changing(t));||an object replaced while it waits on the stack
-Emit.java|if (size <= v.t().size|if (true|an argument smaller than its parameter
 Values.java|t.size); push(t, b); } else|t.size); push(t, place); } else|part of a changing object is lent, not copied
-Values.java|var b = fresh(size); if (w.changing(k))|var b = fresh(size); if (false)|fields of a new object are not zero
+Values.java|if (w.changing(k)) {|if (false) {|fields of a new object are not zero
 Switches.java|icmp sle i32 " + from|icmp slt i32 " + from|a guard that says no starts at the wrong case
 Switches.java|fcmp uno|fcmp one|NaN is not equal to itself in a record
 Switches.java|let("mul i32 " + r + ", 31")|let("mul i32 " + r + ", 33")|record hash
 Data.java|e.ordinal()));|0));|every constant is the first
 Layout.java|.max(r, (end|.min(r, (end|room for the largest object
 Compiler.java|"zext " : "sext ") + s + " %p"|"sext " : "sext ") + s + " %p"|a char from C
-Calls.java|"llvm." + f|"llvm." + f.replace("smax", "umax")|Math.max
+Calls.java|"max", "smax"|"max", "umax"|Math.max
+Calls.java|"min", "minimum"|"min", "maximum"|Math.min of floats
+Statics.java|why = "running its class|why = "" + "|start-up code that fails
+Emit.java|if (a == Kind.POINTER && b != a)|if (false)|an Address taken for an object
 rt/Remainder.java|ea > 0 ?|ea >= 0 ?|a remainder that is very small
 rt/Memory.java|i = n;|i = n - 1;|memmove loses a byte
 M
@@ -29,7 +31,7 @@ while IFS='|' read -r file from to what; do
 	f="src/main/java/j2llvm/$file"
 	FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$f"
 	if cmp -s "$f" "target/main-before/java/j2llvm/$file"; then echo "NOT APPLIED  $what"; continue; fi
-	if mvn -q -o test -Dprograms=6 > target/mutant.log 2>&1; then echo "SURVIVED     $what"; survived=$((survived + 1)); elif grep -q 'COMPILATION ERROR' target/mutant.log; then echo "NOT JAVA     $what"; else echo "noticed      $what"; fi
+	if mvn -q -o test -Dprograms=6 -Dsurefire.skipAfterFailureCount=1 > target/mutant.log 2>&1; then echo "SURVIVED     $what"; survived=$((survived + 1)); elif grep -q 'COMPILATION ERROR' target/mutant.log; then echo "NOT JAVA     $what"; else echo "noticed      $what"; fi
 	cp "target/main-before/java/j2llvm/$file" "$f"
 done <<< "$mutants"
 rm -rf target/main-before hs_err_pid*; echo "$survived survived"

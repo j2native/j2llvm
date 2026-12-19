@@ -13,9 +13,19 @@ class ProgramsTest {
 	@ParameterizedTest @MethodSource("programs") void same(String name) throws Throwable {
 		var bad = new ArrayList<String>(); var r = new Random(name.hashCode());
 		for (var cpu : name.equals("Fused") ? new String[] { "x86-64-v3" } : new String[] { null, "x86-64-v3" }) try (var t = new Twice(name, Map.of(name + ".java", Files.readString(Path.of("src/test/programs", name + ".java"))), cpu)) {
+			for (var f : t.java.entrySet()) for (var pair : pairs(f.getValue().getParameterTypes())) { var d = t.differs(f.getKey(), pair); if (d != null) { bad.add(d); break; } }
 			for (var f : t.java.entrySet()) for (int k = 0; k < 400; k++) { var d = t.differs(f.getKey(), Arrays.stream(f.getValue().getParameterTypes()).map(p -> p.isPrimitive() ? Numbers.value(p, r) : bytes(r)).toArray()); if (d != null) { bad.add(d); break; } }
 		}
 		assertTrue(bad.isEmpty(), () -> String.join("\n", bad));
+	}
+	/** For one or two numbers: every extreme one, with every other. */
+	private static List<Object[]> pairs(Class<?>[] p) {
+		if (p.length == 0 || p.length > 2 || !Arrays.stream(p).allMatch(Class::isPrimitive)) return List.of(); if (p.length == 1) return Arrays.stream(extremes(p[0])).map(a -> new Object[] { a }).toList();
+		return Arrays.stream(extremes(p[0])).flatMap(a -> Arrays.stream(extremes(p[1])).map(b -> new Object[] { a, b })).toList();
+	}
+	private static Object[] extremes(Class<?> t) {
+		var ints = Arrays.stream(Numbers.INTS).boxed();
+		return switch (t.descriptorString()) { case "J" -> Arrays.stream(Numbers.LONGS).boxed().toArray(); case "F" -> IntStream.range(0, Numbers.FLOATS.length).mapToObj(i -> (Object) Numbers.FLOATS[i]).toArray(); case "D" -> Arrays.stream(Numbers.DOUBLES).boxed().toArray(); case "B" -> ints.map(i -> (byte) (int) i).distinct().toArray(); case "S" -> ints.map(i -> (short) (int) i).distinct().toArray(); case "C" -> ints.map(i -> (char) (int) i).distinct().toArray(); case "Z" -> new Object[] { true, false }; default -> ints.toArray(); };
 	}
 	/** For an Address parameter: the same bytes for both runs, compared afterwards as well. */
 	static byte[] bytes(Random r) { var b = new byte[16384]; r.nextBytes(b); return b; }
