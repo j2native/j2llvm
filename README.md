@@ -223,7 +223,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
 - **`main(String[])`** gets its command line on Windows only so far.
-- **Programs on Linux:** libraries are built for Linux, but a program that calls C functions is not yet, and `main(String[])` is for Windows only.
+- **Programs on Linux:** libraries are built for Linux, but a program that calls C functions is not yet, and `main(String[])` and `System.getenv` are for Windows only.
 - **macOS,** as a system to run on and to build for. ARM64 output has never been run.
 - **No Maven plugin and no release** yet.
 
