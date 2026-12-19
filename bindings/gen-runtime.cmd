@@ -15,4 +15,5 @@ call "%JEXTRACT_TEAVM%" rt-linux.h --symbols linux.symbols --target x86_64-linux
 if errorlevel 1 (echo gen-runtime: linux FAILED & popd & exit /b 1)
 "%LLVM_MINGW%\bin\clang" --target=x86_64-linux-gnu -D__GLIBC_MINOR__=39 %INC% -fsyntax-only -w -I . "%TEMP%\j2llvm-linux.c" || (echo gen-runtime: clang disagrees, linux & popd & exit /b 1)
 popd
+powershell -NoProfile -Command "Get-ChildItem '%OUT%\j2llvm\rt\*.java' | ForEach-Object { $t = [IO.File]::ReadAllText($_); [IO.File]::WriteAllText($_, $t.Replace('org.teavm.interop', 'j2n')) }"
 echo gen-runtime: OK

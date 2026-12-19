@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** Classes that stand for C functions, and what they cannot do. */
 class Pointing {

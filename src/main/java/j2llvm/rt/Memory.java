@@ -1,6 +1,6 @@
 package j2llvm.rt;
 
-import org.teavm.interop.*;
+import j2n.*;
 
 /** The C functions that LLVM calls on its own, when it recognises a loop or copies something large. There is no C library here to bring them. */
 final class Memory {

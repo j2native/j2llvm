@@ -28,6 +28,7 @@ Calls.java|"max", "smax"|"max", "umax"|Math.max
 Calls.java|"min", "minimum"|"min", "maximum"|Math.min of floats
 Statics.java|bad.put(c, why);|bad.put(c, "");|start-up code that fails or has effects
 Emit.java|if (a == Kind.POINTER && b != a)|if (false)|an Address taken for an object
+../j2n/Names.java|if (tag == 5 || tag == 6) i++;||a class with TeaVM's names that holds a long
 rt/Remainder.java|ea > 0 ?|ea >= 0 ?|a remainder that is very small
 rt/Memory.java|i = n;|i = n - 1;|memmove loses a byte
 M

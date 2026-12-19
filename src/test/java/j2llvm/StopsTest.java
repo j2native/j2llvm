@@ -3,7 +3,7 @@ package j2llvm;
 import module java.base;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.*;
-import org.teavm.interop.*;
+import j2n.*;
 
 /** An exception stops a native program: as a program of its own, so that the end can be seen from outside. */
 class StopsTest {

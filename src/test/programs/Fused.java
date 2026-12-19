@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Fused {
 	@Export(name = "double") static double one(double a, double b, double c) { return Math.fma(a, b, c); }

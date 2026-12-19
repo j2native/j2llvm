@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** Where a copy could be taken too late or too early. */
 class Aliasing {

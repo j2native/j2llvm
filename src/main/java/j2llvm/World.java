@@ -2,19 +2,23 @@ package j2llvm;
 
 import module java.base;
 import java.lang.classfile.Attributes;
+import j2n.Names;
 
 /** The closed world: the program's classes, and the few library classes it reaches, read on demand from the running JDK. */
 final class World {
-	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "org/teavm/interop/Address", FUNCTION = "org/teavm/interop/Function", BUILDER = "java/lang/StringBuilder";
+	static final String OBJECT = "java/lang/Object", RECORD = "java/lang/Record", ENUM = "java/lang/Enum", STRING = "java/lang/String", THROWABLE = "java/lang/Throwable", ADDRESS = "j2n/Address", FUNCTION = "j2n/Function", BUILDER = "java/lang/StringBuilder";
 	static final Set<String> BOXES = Set.of("java/lang/Integer", "java/lang/Long", "java/lang/Float", "java/lang/Double", "java/lang/Short", "java/lang/Byte", "java/lang/Character", "java/lang/Boolean");
 
-	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>(); final Set<String> user = new TreeSet<>();
+	final Map<String, ClassModel> classes = new TreeMap<>(); final Map<String, byte[]> bytes = new TreeMap<>(); final Set<String> user = new TreeSet<>(), theirs = new HashSet<>();          // theirs: written with TeaVM's names for j2n
 	final List<String> made = new ArrayList<>();          // every class an object is made of; the place in this list is the class number
 	private final Map<String, Set<String>> supers = new HashMap<>();
 	private final Map<String, Boolean> changing = new HashMap<>();
 
 	World(List<byte[]> program) {
-		for (var b : program) { var m = ClassFile.of().parse(b); if (!m.isModuleInfo()) user.add(add(b, m)); }
+		for (var file : program) {
+			var b = Names.ours(file); var m = ClassFile.of().parse(b); if (m.isModuleInfo() || m.thisClass().asInternalName().startsWith("j2n/")) continue;
+			var c = add(b, m); user.add(c); if (b != file) theirs.add(c);
+		}
 	}
 
 	private String add(byte[] b, ClassModel m) { var c = m.thisClass().asInternalName(); classes.put(c, m); bytes.put(c, b); return c; }
@@ -23,7 +27,7 @@ final class World {
 	String lambda(String owner, InvokeDynamicInstruction d, int line) {
 		var c = Lambdas.nameOf(owner, d);
 		if (!classes.containsKey(c)) {
-			var b = Lambdas.build(owner, d, host(owner), source(owner), line); add(b, ClassFile.of().parse(b)); if (user.contains(owner)) user.add(c);
+			var b = Lambdas.build(owner, d, host(owner), source(owner), line); add(b, ClassFile.of().parse(b)); if (user.contains(owner)) user.add(c); if (theirs.contains(owner)) theirs.add(c);
 		}
 		return c;
 	}
@@ -33,7 +37,7 @@ final class World {
 
 	ClassModel get(String c) {
 		var m = classes.get(c);
-		if (m != null || !(c.startsWith("java/") || c.startsWith("jdk/") || c.startsWith("j2llvm/rt/"))) return m;
+		if (m != null || !(c.startsWith("java/") || c.startsWith("jdk/") || c.startsWith("j2llvm/rt/") || c.startsWith("j2n/"))) return m;
 		try (var in = World.class.getResourceAsStream("/" + c + ".class")) {
 			if (in != null) classes.put(c, m = ClassFile.of().parse(in.readAllBytes()));
 		} catch (IOException e) { throw new UncheckedIOException(e); }
@@ -46,6 +50,8 @@ final class World {
 	boolean isEnum(String c) { return supers(c).contains(ENUM); }
 	/** A class that says how to call a C function: a reference to it is the address of that function. */
 	boolean function(String c) { return supers(c).contains(FUNCTION); }
+	/** Java objects and C pointers have other rules for == and null; code that came with TeaVM's names keeps TeaVM's meaning. */
+	boolean strict(String owner) { return !theirs.contains(owner); }
 	/** The enum that a constant with a body of its own belongs to. */
 	String enumOf(String c) { var up = superOf(c); return up == null || up.equals(ENUM) ? c : enumOf(up); }
 	String superOf(String c) { var m = get(c); return m == null ? null : m.superclass().map(ClassEntry::asInternalName).orElse(null); }

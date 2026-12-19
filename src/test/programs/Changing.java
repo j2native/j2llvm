@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** Objects that change: allowed while each lives under one name. */
 class Changing {

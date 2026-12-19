@@ -1,0 +1,8 @@
+j2llvm
+Copyright 2026 the j2native authors
+
+This product is licensed under the Apache License, Version 2.0.
+
+The names and the idea of Address, @Import, @Export and Function in the package j2n, and how they behave when compiled, come from
+TeaVM's interop library (org.teavm.interop), https://teavm.org, Copyright the TeaVM authors (Alexey Andreev and contributors),
+Apache License, Version 2.0. The code in j2n was written anew, on Java's Foreign Function and Memory API.

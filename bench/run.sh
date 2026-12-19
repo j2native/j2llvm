@@ -2,12 +2,12 @@
 # Builds every benchmark with j2llvm, C and Rust, prints sizes and build times, and times them. Windows x64, in Git Bash, from the project folder,
 # after mvn package. Needs clang and rustc with the target x86_64-pc-windows-gnullvm; both link through llvm-mingw.
 #   CC, RUSTC     the compilers (default clang, rustc)
-#   INTEROP       teavm-interop.jar, for the names Address, @Export and @Import (default: the one Maven fetched)
+#   J2N           the jar with the names Address, @Export and @Import (default: the one built here)
 #   ROUNDS        how often each loop of 20,000,000 turns runs (default 100; the colour kernel 3 and 20 times that)
 set -euo pipefail
 cd "$(dirname "$0")"; CC=${CC:-clang}; RUSTC=${RUSTC:-rustc}; ROUNDS=${ROUNDS:-100}
 win() { cygpath -w "$1"; }
-INTEROP=${INTEROP:-$HOME/.m2/repository/org/teavm/teavm-interop/0.17.0/teavm-interop-0.17.0.jar}; interop=$(win "$INTEROP")
+interop=$(win "${J2N:-$(ls ../target/j2llvm-*-j2n.jar)}")
 out=../target/bench; rm -rf "$out"; mkdir -p "$out"; jar=$(win "$(ls ../target/j2llvm-*-all.jar)")
 ms() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
 built() { printf '%-28s %8s bytes %6s ms\n' "$1" "$(wc -c < "$out/$2")" "$3"; }

@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class This {
 	static int seen(Early e) { return e.b; }

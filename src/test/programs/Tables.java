@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Tables {
 	enum E { A, B, C } record P(int x, double y) { }

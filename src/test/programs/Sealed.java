@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Sealed {
 	sealed interface Shape permits Circle, Rect, Group { double area(); default Shape bigger(int k) { return new Rect(k, (int) area()); } }

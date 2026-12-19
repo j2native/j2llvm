@@ -49,7 +49,8 @@ abstract class Calls extends Pointers {
 		}
 		var args = new Val[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) args[k] = pop();
 		var thrown = name.equals("<init>") && w.kind(owner) == Kind.THROWN || owner.equals(World.BUILDER);          // text for an exception: what is in it does not matter
-		for (int k = 0; k < args.length && !thrown; k++) if (args[k].t().cls != null) fits(args[k].t(), World.name(d.parameterType(k)), "passed to " + name);
+		var known = op == Opcode.INVOKESTATIC ? w.resolve(owner, sig) : null; var toC = known != null && known.is(AccessFlag.NATIVE);          // C takes null as address 0
+		for (int k = 0; k < args.length && !thrown; k++) if (args[k].t().cls != null && !(toC && w.kind(args[k].t()) == Kind.NULL)) fits(args[k].t(), World.name(d.parameterType(k)), "passed to " + name);
 		var self = op == Opcode.INVOKESTATIC ? null : pop();
 		if (name.equals("<init>")) { construct(owner, sig, d, self, args); return; }
 		if (owner.equals(World.BUILDER) && (name.equals("append") || name.equals("toString"))) { push(c.layout.ref(World.name(d.returnType()), Set.of()), "null"); return; }

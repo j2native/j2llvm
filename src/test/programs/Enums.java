@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Enums {
 	enum Plain { A, B, C, D }

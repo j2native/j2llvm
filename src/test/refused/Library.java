@@ -1,5 +1,5 @@
 import java.util.*;
-import org.teavm.interop.*;
+import j2n.*;
 
 class Library {
 	@Export(name = "a") static int list(int n) { var l = new ArrayList<Integer>(); l.add(n); return l.size(); } // H2-library

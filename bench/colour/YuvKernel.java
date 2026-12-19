@@ -15,8 +15,8 @@
  */
 package kernelyuv;
 
-import org.teavm.interop.Address;
-import org.teavm.interop.Export;
+import j2n.Address;
+import j2n.Export;
 
 /**
  * A video player's colour conversion as a library: BT.709 limited-range YUV 4:2:0 to BGRA, fixed point, for a crop

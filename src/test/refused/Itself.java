@@ -1,5 +1,5 @@
 import java.util.function.*;
-import org.teavm.interop.Export;
+import j2n.Export;
 
 class Itself {
 	sealed interface Tree permits Leaf, Fork { } record Leaf(int v) implements Tree { } record Fork(Tree a, Tree b) implements Tree { }

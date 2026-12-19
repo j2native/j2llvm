@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** Each of these ends in an exception on the JVM; the native program must stop at the same line with the same exception. */
 class Stops {

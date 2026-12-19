@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Grown {
 	sealed interface Tree permits Leaf, Fork { } record Leaf(int v) implements Tree { } record Fork(Tree a, Tree b) implements Tree { } // H4-itself

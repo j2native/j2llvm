@@ -1,5 +1,5 @@
 import java.util.function.*;
-import org.teavm.interop.Export;
+import j2n.Export;
 
 class Identity {
 	record P(int x) { } static class Plain { } enum E { A } record WithEnum(E e, int v) { } record WithFunction(IntUnaryOperator f) { } // V2-identity

@@ -1,6 +1,6 @@
 package shapes;
 
-import org.teavm.interop.Export;
+import j2n.Export;
 
 /** Sealed types, records and a pattern switch, with objects made in a loop: for a compiler with no allocator at all. */
 public class Shapes {

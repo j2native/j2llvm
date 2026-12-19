@@ -1,7 +1,7 @@
 package functions;
 import java.util.function.IntBinaryOperator;
 import java.util.function.IntUnaryOperator;
-import org.teavm.interop.Export;
+import j2n.Export;
 /** Enums with a lambda in each constant, and lambdas that capture and wrap each other, all made in a loop. */
 public class Functions {
 	enum Op { ADD((a, b) -> a + b), SUB((a, b) -> a - b), XOR((a, b) -> a ^ b), MAX(Math::max); final IntBinaryOperator f; Op(IntBinaryOperator f) { this.f = f; } }

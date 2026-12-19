@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Records {
 	record P(int x, int y) { P { if (x == 12345678) throw new IllegalArgumentException("no such point " + x); } P(int v) { this(v, -v); } static final P ZERO = new P(0, 0), ONE = new P(1); P swap() { return new P(y, x); } P withX(int v) { return new P(v, y); } }

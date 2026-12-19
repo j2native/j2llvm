@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Text {
 	enum Color { RED, BLUE } record Named(String name, int v) { } record P(int x) { } // H3-string

@@ -1,5 +1,5 @@
 package hello;
-import org.teavm.interop.*;
+import j2n.*;
 /** Counts primes and prints a line through WriteFile of kernel32: no C runtime, no System.out. */
 public class Hello {
 	static int primes(int n) { int c = 0; for (int i = 2; i < n; i++) { boolean p = true; for (int j = 2; (long) j * j <= i; j++) if (i % j == 0) { p = false; break; } if (p) c++; } return c; }

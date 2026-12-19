@@ -171,6 +171,7 @@ final class Fn extends Calls {
 		if (n.startsWith("IF_ACMP")) { var b = pop(); var a = pop(); yes = same(a, b); not = n.endsWith("NE"); }
 		else if (n.endsWith("NULL")) {
 			var v = pop();
+			if (World.ADDRESS.equals(v.t().cls) && w.strict(m.owner())) throw new Refusal(Rule.POINTER, "an Address is compared with null");
 			yes = switch (w.kind(v.t())) { case NULL -> "true"; case VALUE, THROWN -> "false"; default -> let("icmp eq ptr " + v.v() + ", null"); };
 			not = n.equals("IFNONNULL");
 		}

@@ -1,5 +1,5 @@
 import java.util.function.*;
-import org.teavm.interop.Export;
+import j2n.Export;
 
 class Shared {
 	interface Adder { void add(int v); } static class Sum implements Adder { int n; public void add(int v) { n += v; } Sum me() { return this; } } // V3-shared

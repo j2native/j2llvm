@@ -4,7 +4,7 @@ import module java.base;
 
 /** Class files to LLVM's text: everything the exported methods reach, and nothing else. */
 public final class Compiler {
-	static final String EXPORT = "org/teavm/interop/Export", IMPORT = "org/teavm/interop/Import";
+	static final String EXPORT = "j2n/Export", IMPORT = "j2n/Import";
 	static final Set<String> PURE = Set.of("java/lang/Math", "java/lang/StrictMath", "java/util/Objects");
 	private record Caller(Method by, int line) { }
 
@@ -146,6 +146,6 @@ public final class Compiler {
 		var s = new StringBuilder("[" + bytes.length + " x i8] c\"");
 		for (var b : bytes) s.append(b >= 32 && b < 127 && b != '"' && b != '\\' ? String.valueOf((char) b) : "\\%02X".formatted(b));
 		s.append('"');
-		return runtime("Stop", (target.windows() ? "windows" : "linux") + "(Lorg/teavm/interop/Address;I)V", by) + "(ptr " + texts.computeIfAbsent(s.toString(), _ -> "@m" + texts.size()) + ", i32 " + bytes.length + ")";
+		return runtime("Stop", (target.windows() ? "windows" : "linux") + "(Lj2n/Address;I)V", by) + "(ptr " + texts.computeIfAbsent(s.toString(), _ -> "@m" + texts.size()) + ", i32 " + bytes.length + ")";
 	}
 }

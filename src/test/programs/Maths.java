@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** What the JDK's number classes offer, compiled from the JDK's own code where it is not one instruction. */
 class Maths {

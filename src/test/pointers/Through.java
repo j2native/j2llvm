@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** C functions called by their address. Only natively: on the JVM an Address is no object of these classes. */
 class Through {

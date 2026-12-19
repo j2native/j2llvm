@@ -63,7 +63,7 @@ abstract class Emit {
 	/** Checks that a value may go where a 'to' is expected: null, an Address or a string cannot stand for an object. */
 	void fits(Ty t, String to, String how) {
 		var a = w.kind(t); var b = w.kind(to);
-		if (a == Kind.NULL) { if (b == Kind.VALUE) throw new Refusal(Rule.NULL, how); return; }
+		if (a == Kind.NULL) { if (b == Kind.VALUE) throw new Refusal(Rule.NULL, how); if (to.equals(World.ADDRESS) && w.strict(m.owner())) throw new Refusal(Rule.POINTER, "null for an Address, " + how); return; }
 		if (a == Kind.THROWN && b != a) throw new Refusal(Rule.STRING, how);
 		if (a == Kind.POINTER && b != a) throw new Refusal(Rule.POINTER, how);
 		if (a == Kind.TABLE && b != a) throw new Refusal(Rule.ARRAY, "used as an object, " + how);

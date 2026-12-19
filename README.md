@@ -9,7 +9,7 @@ Part of [j2native](https://github.com/j2native), beside [j2asm](https://github.c
 You write plain Java, run and debug it on the JVM, and compile the same class files when you want them native:
 
 ```java
-import org.teavm.interop.*;
+import j2n.*;
 
 class Shapes {
 	sealed interface Shape permits Circle, Rect { }
@@ -200,12 +200,13 @@ Plainly: **Rust gives more.** It has a heap, a library, safe slices and a compil
 
 ## Use it
 
-Needs JDK 25 on Windows x64. The names `Address`, `@Export` and `@Import` come from [TeaVM](https://teavm.org)'s small `teavm-interop` library (`org.teavm:teavm-interop` on Maven Central), so the same source also builds with TeaVM.
+Needs JDK 25 on Windows x64. `Address`, `@Export`, `@Import` and `Function` are in the package `j2n`, a jar of 22 KB for javac and the JVM. Their names and the idea come from [TeaVM](https://teavm.org), and sources that use TeaVM's own `org.teavm.interop` compile as well, so one source can build with both.
 
 ```
 git clone https://github.com/j2native/j2llvm && cd j2llvm
 mvn package -DskipTests
-java -jar target/j2llvm-0.1-SNAPSHOT-all.jar <folders or jars with class files> -o my.dll
+javac -cp target/j2llvm-0.1-SNAPSHOT-j2n.jar -d classes My.java
+java -jar target/j2llvm-0.1-SNAPSHOT-all.jar classes -o my.dll
 ```
 
 The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`: four files, 34 MB, each checked against a SHA-256 in the source.
@@ -213,7 +214,8 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 - `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
 - `@Import(name = "x")` calls a C function. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
 - A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException.
-- Code that uses `Address` needs a version of that class for the JVM when you run it there. The tests have [one](src/test/java/org/teavm/interop/Address.java), over the Foreign Function and Memory API.
+- **On the JVM** the same classes run without an agent: `Address` is written on the Foreign Function and Memory API. A program that calls C functions (`@Import`, `Function`) is started with `-Djava.system.class.loader=j2n.Loader`, which gives those methods a body while their classes are loaded. The library of a function is named with `@Import(module = "user32")` or `-Dj2n.libraries=user32;gdi32`.
+- An `Address` is a number, so `a == b` and `a == null` are refused; on the JVM they would ask about a Java object. Compare with `toLong()`. Sources with TeaVM's names keep TeaVM's meaning.
 - `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--entry` makes a program instead of a library; `--keep` leaves LLVM's text and the assembly beside the result.
 
 `mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
@@ -229,4 +231,4 @@ The compiler is about 2,100 lines of Java. Its runtime is Java too, compiled by 
 
 ## Licence
 
-Apache License 2.0. Not affiliated with TeaVM, LLVM or Oracle.
+Apache License 2.0; what comes from others is in [NOTICE](NOTICE). Not affiliated with TeaVM, LLVM or Oracle.

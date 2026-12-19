@@ -1,6 +1,6 @@
 package j2llvm.rt;
 
-import org.teavm.interop.Address;
+import j2n.Address;
 
 /** An exception in a program without a heap: say what happened, on the error stream, and stop. */
 final class Stop {

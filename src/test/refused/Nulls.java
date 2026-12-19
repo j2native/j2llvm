@@ -1,5 +1,5 @@
 import java.util.function.IntUnaryOperator;
-import org.teavm.interop.*;
+import j2n.*;
 
 class Nulls {
 	record P(int x) { } record Holder(P p) { }

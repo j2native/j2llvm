@@ -1,6 +1,6 @@
 package j2llvm.rt;
 
-import org.teavm.interop.Address;
+import j2n.Address;
 
 /** Two things the runtime needs that Java has no words for; the compiler writes them itself. */
 final class Here {

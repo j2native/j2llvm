@@ -19,7 +19,7 @@ class Numbers {
 	String type() { return TYPES[r.nextInt(3) == 0 ? r.nextInt(8) : r.nextInt(4)]; }
 
 	String program(String name, int methods) {
-		out.append("import org.teavm.interop.*;\nclass ").append(name).append(" {\n\tstatic int some(int v) { return v == 0 ? 7 : v; }\n\tstatic long some(long v) { return v == 0 ? -3 : v; }\n\tstatic long h(int v) { return v * 31L; }\n\tstatic long h(long v) { return v ^ v >>> 17; }\n\tstatic long h(boolean v) { return v ? 5 : 3; }\n\tstatic long h(float v) { return Float.floatToIntBits(v); }\n\tstatic long h(double v) { return Double.doubleToLongBits(v); }\n").append(declarations());
+		out.append("import j2n.*;\nclass ").append(name).append(" {\n\tstatic int some(int v) { return v == 0 ? 7 : v; }\n\tstatic long some(long v) { return v == 0 ? -3 : v; }\n\tstatic long h(int v) { return v * 31L; }\n\tstatic long h(long v) { return v ^ v >>> 17; }\n\tstatic long h(boolean v) { return v ? 5 : 3; }\n\tstatic long h(float v) { return Float.floatToIntBits(v); }\n\tstatic long h(double v) { return Double.doubleToLongBits(v); }\n").append(declarations());
 		for (int i = 0; i < methods; i++) method(i);
 		return out.append("}\n").toString();
 	}

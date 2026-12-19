@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Arrays_ {
 	static final int[] TABLE = { 1, 2, 3 };

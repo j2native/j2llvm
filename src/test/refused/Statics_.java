@@ -1,5 +1,5 @@
 import java.util.function.*;
-import org.teavm.interop.*;
+import j2n.*;
 
 class Statics_ {
 	static int count;

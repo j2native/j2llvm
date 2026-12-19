@@ -1,6 +1,6 @@
 import java.util.function.*;
 import java.util.function.Function;
-import org.teavm.interop.*;
+import j2n.*;
 
 class Lambdas {
 	record P(int x, long y) { int sum(int k) { return x * k + (int) y; } P plus(P o) { return new P(x + o.x, y + o.y); } static P of(int v) { return new P(v, v * 3L); } }

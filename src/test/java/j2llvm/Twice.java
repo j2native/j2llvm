@@ -4,7 +4,7 @@ import module java.base;
 import module java.compiler;
 import javax.tools.ToolProvider;
 import java.lang.reflect.Method;
-import org.teavm.interop.*;
+import j2n.*;
 
 /** One program, compiled by javac once and run twice: on this JVM, and as native code from the same class files. */
 final class Twice implements AutoCloseable {
@@ -14,7 +14,7 @@ final class Twice implements AutoCloseable {
 	Twice(String name, Map<String, String> sources, String cpu) throws Exception {
 		folder = Path.of("target", "twice", name).toAbsolutePath(); var classes = javac(folder, sources);
 		library = folder.resolve(name + ".dll"); var b = new Build(); if ("smallest".equals(cpu)) b.level = "z"; else b.cpu = cpu; b.keep = Boolean.getBoolean("keep"); b.run(List.of(classes), library); if (Boolean.getBoolean("times")) System.out.println(name + " " + b.took);
-		var loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, Twice.class.getClassLoader()); var found = SymbolLookup.libraryLookup(library, arena);
+		var loader = loader(classes); var found = SymbolLookup.libraryLookup(library, arena);
 		try (var all = Files.walk(classes)) {
 			for (var f : all.filter(f -> f.toString().endsWith(".class")).toList()) for (var m : loader.loadClass(classes.relativize(f).toString().replace(".class", "").replace('\\', '.').replace('/', '.')).getDeclaredMethods()) {
 				var e = m.getAnnotation(Export.class); if (e == null) continue; m.setAccessible(true); java.put(e.name(), m);
@@ -23,6 +23,9 @@ final class Twice implements AutoCloseable {
 		}
 	}
 	private static MemoryLayout layout(Class<?> c) { return switch (c.descriptorString()) { case "I" -> ValueLayout.JAVA_INT; case "J" -> ValueLayout.JAVA_LONG; case "F" -> ValueLayout.JAVA_FLOAT; case "D" -> ValueLayout.JAVA_DOUBLE; case "B" -> ValueLayout.JAVA_BYTE; case "S" -> ValueLayout.JAVA_SHORT; case "C" -> ValueLayout.JAVA_CHAR; case "Z" -> ValueLayout.JAVA_BOOLEAN; default -> ValueLayout.JAVA_LONG; }; }
+
+	/** The program as the plain JVM sees it, its C functions included. */
+	static ClassLoader loader(Path classes) throws IOException { return new Loader(new URLClassLoader(new URL[] { classes.toUri().toURL() }, Twice.class.getClassLoader())); }
 
 	static Path javac(Path folder, Map<String, String> sources) throws IOException {
 		if (Files.exists(folder)) try (var old = Files.walk(folder)) { for (var f : old.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(f); }

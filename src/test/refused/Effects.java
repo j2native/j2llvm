@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** Start-up code that does something, or fails: nobody reads a field of it, and still the JVM would run it. */
 class Effects {

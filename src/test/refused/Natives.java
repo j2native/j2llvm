@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Natives {
 	static native int unknown(int n); record P(int x) { } record Holder(Object o) { }

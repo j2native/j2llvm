@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 /** Every operator by itself. The test runs these over all pairs of the extreme numbers, so nothing here is left to chance. */
 class Operators {

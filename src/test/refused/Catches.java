@@ -1,4 +1,4 @@
-import org.teavm.interop.*;
+import j2n.*;
 
 class Catches {
 	static class Own extends RuntimeException { Own(String s, int n) { super(s + n); } }

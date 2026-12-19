@@ -121,6 +121,7 @@ abstract class Values extends Arith {
 		var x = w.kind(a.t()); var y = w.kind(b.t());
 		if (x == Kind.NULL && y == Kind.VALUE || y == Kind.NULL && x == Kind.VALUE) return "false";
 		if (x != Kind.VALUE || y != Kind.VALUE) {
+			if ((x == Kind.POINTER && y == x || World.ADDRESS.equals(a.t().cls) || World.ADDRESS.equals(b.t().cls)) && w.strict(m.owner())) throw new Refusal(Rule.POINTER, "== between addresses");
 			if (x == Kind.TABLE && y == x) throw new Refusal(Rule.IDENTITY, "== between arrays"); return let("icmp eq ptr " + a.v() + ", " + b.v());
 		}
 		if (!constants(a.t()) && !constants(b.t())) throw new Refusal(Rule.IDENTITY, "== between two objects of " + World.dotted(a.t().cls));
