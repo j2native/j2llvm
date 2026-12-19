@@ -110,7 +110,7 @@ With `--heap`, or `--main` for a program with a `main(String[])`, an object is a
 | a `HashMap`, an `ArrayList` and a `StringBuilder`, 1,000 entries | **11,776 bytes** | 50,176 |
 | [jr](https://github.com/jarrunner/jr) 1.9.0, a launcher for Java apps: 117 files, 10,965 lines, unchanged | **281,600 bytes** | 678,400 |
 
-Both exes of jr have the same icon, manifest and version text. They were compared in 1,040 launches with random settings, command lines and sets of installed Javas: the same output and exit code every time. jr's own tests for downloads and updates pass as well. Not tried: ARM64, Linux, macOS, signing, and installed apps.
+Both exes of jr have the same icon, manifest and version text. They were compared in 1,280 launches with random settings, command lines and sets of installed Javas: the same output and exit code every time. jr's own tests for downloads and updates pass as well. Not tried: ARM64, Linux, macOS, signing, and installed apps.
 
 Two things beside the Java source are needed for that exe. jr calls functions of C's library (`fopen`, `fputs`, `time`), so it is linked with Windows' own `msvcrt.dll`, where TeaVM's build brings a C runtime along. And one Windows function takes a structure by value, which `@Import` cannot express, so jr has a C macro for it; here it is a C file of three lines, compiled with clang. A program that does not ask for such things needs neither.
 
@@ -181,7 +181,7 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
 - Programs with a heap: 70 programs, 58,800 calls, no difference. Objects that change under several names, `null`, arrays, lists, maps, strings, static fields, and exceptions of every kind, thrown and caught.
 - One program for each feature (12, and 5 more that need a heap; the 12 run in both modes), one for C functions called by their address, one for each kind of refusal (18, with the exact line and rule), and 19 programs that must stop with Java's exception at Java's line.
-- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants faults in the compiler and in `tjdk`, one at a time, and the tests have to notice. In the first version of the tests it was 12 of 19, see below.
+- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants faults in the compiler and in `tjdk`, one at a time, and the tests have to notice. Of 30 in what a heap brought, 25 were noticed at first; the other five showed holes in the tests, and now all 30 are. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
 
