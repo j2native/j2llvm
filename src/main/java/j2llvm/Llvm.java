@@ -9,7 +9,7 @@ public final class Llvm {
 
 	static synchronized void load(Path libLLVM) {
 		if (loaded != null) return;
-		for (var first : List.of("libunwind.dll", "libc++.dll"))
+		for (var first : libLLVM.toString().endsWith(".dll") ? List.of("libunwind.dll", "libc++.dll") : List.<String>of())
 			System.load(libLLVM.resolveSibling(first).toAbsolutePath().toString());          // Windows would look for them on the PATH, not beside LLVM
 		System.load(libLLVM.toAbsolutePath().toString()); loaded = libLLVM;
 		LLVMInitializeX86TargetInfo(); LLVMInitializeX86Target(); LLVMInitializeX86TargetMC(); LLVMInitializeX86AsmPrinter(); LLVMInitializeX86AsmParser();

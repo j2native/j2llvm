@@ -8,7 +8,7 @@ import picocli.CommandLine.*;
 public final class Main implements Callable<Integer> {
 	@Parameters(arity = "1..*", paramLabel = "<classes>", description = "Folders or jars with the program's class files") List<Path> classes;
 	@Option(names = { "-o", "--out" }, required = true, description = "The library or program to write") Path out;
-	@Option(names = "--target", defaultValue = "WINDOWS_X64", description = "One of ${COMPLETION-CANDIDATES}; default ${DEFAULT-VALUE}") Target target;
+	@Option(names = "--target", description = "One of ${COMPLETION-CANDIDATES}; default: the system this runs on") Target target;
 	@Option(names = "--cpu", description = "The processor to compile for, in LLVM's words: x86-64-v3, znver3, or native for this machine. Default: any processor of the target") String cpu;
 	@Option(names = "-O", paramLabel = "<level>", defaultValue = "2", description = "How hard LLVM optimises for speed, 0 to 3, or for size, s or z (the smallest); default ${DEFAULT-VALUE}") String level;
 	@Option(names = "--entry", paramLabel = "<export>", description = "Make a program that starts at this exported method, not a library") String entry;
@@ -20,7 +20,7 @@ public final class Main implements Callable<Integer> {
 
 	@Override public Integer call() throws Exception {
 		if (!List.of("0", "1", "2", "3", "s", "z").contains(level)) { System.err.println("j2llvm: -O takes 0, 1, 2, 3, s or z, not " + level); return 2; }
-		var b = new Build(); b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.level = level; b.keep = keep;
+		var b = new Build(); if (target != null) b.target = target; b.cpu = cpu; b.entry = entry; b.libraries = link; b.messages = !silent; b.level = level; b.keep = keep;
 		b.heap = heap || main != null; b.main = main;
 		try { b.run(classes, out); return 0; } catch (Refused e) {
 			System.err.println(e.getMessage()); System.err.println("j2llvm: " + e.all.size() + (e.all.size() == 1 ? " problem" : " problems") + ", nothing written"); return 1;

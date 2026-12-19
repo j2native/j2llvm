@@ -33,7 +33,7 @@ java -jar j2llvm-all.jar classes -o shapes.dll
 
 The library is 2,560 bytes. The loop makes an object on every turn, and the objects are nowhere to be found in the machine code: LLVM keeps them in registers, and here even works on several turns at once.
 
-**State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. Windows x64 is where it runs and is tested; see [Not there yet](#not-there-yet).
+**State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. The compiler runs on Windows and Linux, and builds for both from either; see [Not there yet](#not-there-yet).
 
 - [Goals](#goals) · [The short answer: against C and Rust](#the-short-answer-against-c-and-rust) · [Objects without a heap](#objects-without-a-heap) · [With a heap](#with-a-heap) · [The experiments](#the-experiments) · [C, Rust and this, side by side](#c-rust-and-this-side-by-side) · [What the experiments caught](#what-the-experiments-caught) · [Not there yet](#not-there-yet) · [Use it](#use-it) · [How it works](#how-it-works)
 
@@ -185,7 +185,7 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 
 ### 6. Other systems
 
-The Linux x64 library, built on Windows from the same class files, gives the same pixels and the same sums under WSL, and stops with the same messages. Libraries for ARM64 (Linux and Windows) are built, but have never been run.
+The Linux x64 library, built on Windows from the same class files, gives the same pixels and the same sums under WSL, and stops with the same messages. The compiler runs on Linux too. One library, built there and on Windows for all four targets, came out the same, byte for byte, and the Windows one built on Linux gives the right results on Windows. The random programs of experiment 5 pass on Linux as well. Libraries for ARM64 (Linux and Windows) are built, but have never been run.
 
 ## C, Rust and this, side by side
 
@@ -223,12 +223,13 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
 - **`main(String[])`** gets its command line on Windows only so far.
-- **Hosts:** the compiler itself runs on Windows x64 only. ARM64 output has never been run. No macOS.
+- **Programs on Linux:** libraries are built for Linux, but a program that calls C functions is not yet, and `main(String[])` is for Windows only.
+- **macOS,** as a system to run on and to build for. ARM64 output has never been run.
 - **No Maven plugin and no release** yet.
 
 ## Use it
 
-Needs JDK 25 on Windows x64. `Address`, `@Export`, `@Import` and `Function` are in the package `j2n`, a jar of 22 KB for javac and the JVM. Their names and the idea come from [TeaVM](https://teavm.org), and sources that use TeaVM's own `org.teavm.interop` compile as well, so one source can build with both.
+Needs JDK 25, on Windows x64 or on Linux. `Address`, `@Export`, `@Import` and `Function` are in the package `j2n`, a jar of 22 KB for javac and the JVM. Their names and the idea come from [TeaVM](https://teavm.org), and sources that use TeaVM's own `org.teavm.interop` compile as well, so one source can build with both.
 
 ```
 git clone https://github.com/j2native/j2llvm && cd j2llvm
@@ -237,7 +238,7 @@ javac -cp target/j2llvm-0.1-SNAPSHOT-j2n.jar -d classes My.java
 java -jar target/j2llvm-0.1-SNAPSHOT-all.jar classes -o my.dll
 ```
 
-The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`: four files, 34 MB, each checked against a SHA-256 in the source.
+The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`, and checks them against a SHA-256 in the source: on Windows four files, 34 MB, on Linux the whole release, 84 MB (`tar` and `xz` open it).
 
 - `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
 - `@Import(name = "x")` calls a C function. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.

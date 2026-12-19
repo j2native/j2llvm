@@ -4,7 +4,7 @@ import module java.base;
 
 /** One run of the compiler: class files in, a library or a program out. */
 public final class Build {
-	public Target target = Target.WINDOWS_X64;
+	public Target target = Target.host();
 	public String cpu, entry, main, level = "2";
 	public boolean messages = true, keep, heap;
 	public List<Path> libraries = new ArrayList<>();
@@ -52,11 +52,11 @@ public final class Build {
 	}
 
 	private void link(Toolchain tools, List<Path> objects, Path out) throws IOException {
-		var c = new ArrayList<>(List.of(tools.linker().toString(), "-m", target.emulation, "-s", "--gc-sections", "-o", out.toString()));
+		var c = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "gnu", "-m", target.emulation, "-s", "--gc-sections", "-o", out.toString()));
 		if (entry == null) c.add("--shared");
 		if (target.windows()) c.addAll(entry == null ? List.of("-e", "DllMain", "--no-insert-timestamp") : List.of("-e", entry, "--subsystem", "console", "--no-insert-timestamp")); else if (entry != null) c.addAll(List.of("-e", entry));
 		objects.forEach(o -> c.add(o.toString())); for (var l : libraries) c.add(l.toString());
-		if (target.windows() && !target.arm()) c.add(Path.of(System.getenv().getOrDefault("SystemRoot", "C:\\Windows"), "System32", "kernel32.dll").toString());
+		if (target.windows() && (!target.arm() || tools.host != Toolchain.Host.WINDOWS_X64)) c.add(tools.kernel32(target).toString());
 		var p = new ProcessBuilder(c).redirectErrorStream(true).start(); var said = new String(p.getInputStream().readAllBytes());
 		try { if (p.waitFor() != 0) throw new IOException("linking failed: " + said); } catch (InterruptedException e) { throw new InterruptedIOException(); }
 	}

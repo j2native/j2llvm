@@ -9,4 +9,9 @@ public enum Target {
 	Target(String triple, String emulation, String cpu) { this.triple = triple; this.emulation = emulation; this.cpu = cpu; }
 	boolean windows() { return emulation.contains("pe"); }
 	boolean arm() { return triple.startsWith("aarch64"); }
+	/** The system this runs on. */
+	public static Target host() {
+		var arm = System.getProperty("os.arch").equals("aarch64");
+		return System.getProperty("os.name").startsWith("Windows") ? arm ? WINDOWS_ARM64 : WINDOWS_X64 : arm ? LINUX_ARM64 : LINUX_X64;
+	}
 }
