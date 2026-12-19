@@ -76,7 +76,7 @@ public final class TString implements Comparable<String>, CharSequence {
 	}
 
 	static void inside(int from, int to, int n) { if (from < 0 || from > to || to > n) throw new StringIndexOutOfBoundsException("Range [" + from + ", " + to + ") out of bounds for length " + n); }
-	static String part(String s, int from, int to) { var r = text(to - from); copy(s, from, r, 0, to - from); return r; }
+	static String part(String s, int from, int to) { if (from == to) return ""; var r = text(to - from); copy(s, from, r, 0, to - from); return r; }
 	static void copy(String from, int at, String to, int into, int n) { j2n.Address.moveMemoryBlock(address(from).add(8 + at * 2L), address(to).add(8 + into * 2L), n * 2); }
 	public String substring(int from) { return substring(from, length()); }
 	public String substring(int from, int to) {
@@ -108,8 +108,8 @@ public final class TString implements Comparable<String>, CharSequence {
 
 	/** What the compiler calls for new String(...). */
 	static String make() { return text(0); }
-	static String make(String s) { return part(s, 0, s.length()); }
-	static String make(StringBuilder s) { return s.toString(); }
+	static String make(String s) { var r = text(s.length()); copy(s, 0, r, 0, s.length()); return r; }
+	static String make(StringBuilder s) { return make(s.toString()); }
 	static String make(char[] s) { return make(s, 0, s.length); }
 	static String make(char[] s, int from, int n) {
 		if (from < 0 || n < 0 || from > s.length - n) throw new StringIndexOutOfBoundsException("Range [" + from + ", " + from + " + " + n + ") out of bounds for length " + s.length);

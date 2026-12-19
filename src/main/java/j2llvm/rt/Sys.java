@@ -10,6 +10,11 @@ public final class Sys {
 	static native void say(Address bytes, int n);
 	public static native void write(boolean error, Address bytes, int n);
 	public static native void exit(int code);
+	/** A clock that only goes forward, and the time since 1970. */
+	public static native long nanos();
+	public static native long millis();
+	/** A variable of the environment, or null. */
+	public static native String variable(String name);
 	/** What ends a line. */
 	public static native String line();
 }

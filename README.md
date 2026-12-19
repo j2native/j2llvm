@@ -110,7 +110,9 @@ With `--heap`, or `--main` for a program with a `main(String[])`, an object is a
 | a `HashMap`, an `ArrayList` and a `StringBuilder`, 1,000 entries | **11,776 bytes** | 50,176 |
 | [jr](https://github.com/jarrunner/jr) 1.9.0, a launcher for Java apps: 117 files, 10,965 lines, unchanged | **281,600 bytes** | 678,400 |
 
-Both exes of jr have the same icon, manifest and version text. They were compared in 1,040 launches with random settings, command lines and sets of installed Javas, and with jr's own tests for downloads and updates: the same bytes every time.
+Both exes of jr have the same icon, manifest and version text. They were compared in 1,040 launches with random settings, command lines and sets of installed Javas: the same output and exit code every time. jr's own tests for downloads and updates pass as well. Not tried: ARM64, Linux, macOS, signing, and installed apps.
+
+Two things beside the Java source are needed for that exe. jr calls functions of C's library (`fopen`, `fputs`, `time`), so it is linked with Windows' own `msvcrt.dll`, where TeaVM's build brings a C runtime along. And one Windows function takes a structure by value, which `@Import` cannot express, so jr has a C macro for it; here it is a C file of three lines, compiled with clang. A program that does not ask for such things needs neither.
 
 ## The experiments
 

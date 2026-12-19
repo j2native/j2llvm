@@ -24,4 +24,12 @@ public final class Posix {
     public static final int PROT_WRITE = 2; // int, mman-linux.h:33
     public static final int MAP_PRIVATE = 2; // int, mman-linux.h:43
     public static final int MAP_ANONYMOUS = 32; // int, mman-linux.h:55
+    /** {@code extern int clock_gettime(clockid_t __clock_id, struct timespec *__tp)} - time.h:297 */
+    @Import(name = "clock_gettime") public static native int clock_gettime(int __clock_id, Address __tp);
+
+    /** {@code extern char *getenv(const char *__name)} - stdlib.h:807 */
+    @Import(name = "getenv") public static native Address getenv(Address __name);
+
+    public static final int CLOCK_MONOTONIC = 1; // int, time.h:48
+    public static final int CLOCK_REALTIME = 0; // int, time.h:46
 }

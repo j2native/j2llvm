@@ -111,7 +111,7 @@ final class World {
 		var k = get(c);
 		if (k == null) return null;
 		var m0 = methods.computeIfAbsent(c, _ -> { var r = new HashMap<String, Method>(); for (var m : k.methods()) { var t = new Method(c, m); r.putIfAbsent(t.sig(), t); } return r; }).get(sig); if (m0 != null) return m0;
-		if (!ours.contains(c) || !BOXES.contains(c) && !isInterface(c)) return null;          // a number class or an interface of tjdk holds only what differs from the JDK's
+		if (!ours.contains(c) || !BOXES.contains(c) && !Compiler.PURE.contains(c) && !isInterface(c)) return null;          // a number class, an interface or Objects of tjdk holds only what differs from the JDK's
 		for (var m : jdk.computeIfAbsent(c, x -> ClassFile.of().parse(file(x))).methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) {
 			var t = new Method(c, m); methods.get(c).put(sig, t); return t;
 		}
