@@ -75,12 +75,12 @@ public final class TString implements Comparable<String>, CharSequence {
 		return Character.isLowSurrogate(c) && i > from && Character.isHighSurrogate(at(s, i - 1)) ? Character.toCodePoint(at(s, i - 1), c) : c;
 	}
 
+	static void inside(int from, int to, int n) { if (from < 0 || from > to || to > n) throw new StringIndexOutOfBoundsException("Range [" + from + ", " + to + ") out of bounds for length " + n); }
 	static String part(String s, int from, int to) { var r = text(to - from); copy(s, from, r, 0, to - from); return r; }
 	static void copy(String from, int at, String to, int into, int n) { j2n.Address.moveMemoryBlock(address(from).add(8 + at * 2L), address(to).add(8 + into * 2L), n * 2); }
 	public String substring(int from) { return substring(from, length()); }
 	public String substring(int from, int to) {
-		if (from < 0 || from > to || to > length()) throw new StringIndexOutOfBoundsException("begin " + from + ", end " + to + ", length " + length());
-		return from == 0 && to == length() ? me() : part(me(), from, to);
+		inside(from, to, length()); return from == 0 && to == length() ? me() : part(me(), from, to);
 	}
 	@Override public CharSequence subSequence(int from, int to) { return substring(from, to); }
 	public String strip() { var i = first(); return i == length() ? "" : substring(i, last()); }
@@ -99,7 +99,7 @@ public final class TString implements Comparable<String>, CharSequence {
 	public String[] split(String by, int limit) { return TTexts.split(me(), by, limit); }
 	public char[] toCharArray() { var r = new char[length()]; getChars(0, r.length, r, 0); return r; }
 	public void getChars(int from, int to, char[] into, int at) {
-		if (from < 0 || from > to || to > length()) throw new StringIndexOutOfBoundsException("begin " + from + ", end " + to + ", length " + length()); if (at < 0 || at > into.length - (to - from)) throw new ArrayIndexOutOfBoundsException("offset " + at + ", count " + (to - from) + ", length " + into.length);
+		inside(from, to, length()); if (at < 0 || at > into.length - (to - from)) throw new StringIndexOutOfBoundsException("Range [" + at + ", " + at + " + " + (to - from) + ") out of bounds for length " + into.length);
 		j2n.Address.moveMemoryBlock(address(this).add(8 + from * 2L), address(into).add(8 + at * 2L), (to - from) * 2);
 	}
 	public String intern() { throw new UnsupportedOperationException("String.intern"); }
@@ -110,7 +110,7 @@ public final class TString implements Comparable<String>, CharSequence {
 	static String make(StringBuilder s) { return s.toString(); }
 	static String make(char[] s) { return make(s, 0, s.length); }
 	static String make(char[] s, int from, int n) {
-		if (from < 0 || n < 0 || from > s.length - n) throw new StringIndexOutOfBoundsException("offset " + from + ", count " + n + ", length " + s.length);
+		if (from < 0 || n < 0 || from > s.length - n) throw new StringIndexOutOfBoundsException("Range [" + from + ", " + from + " + " + n + ") out of bounds for length " + s.length);
 		var r = text(n); j2n.Address.moveMemoryBlock(address(s).add(8 + from * 2L), address(r).add(8), n * 2); return r;
 	}
 	/** What the compiler makes of "a" + b: null is a text like any other there. */

@@ -19,7 +19,7 @@ public class TThrowable {
 	public String getMessage() { return message; }
 	public String getLocalizedMessage() { return getMessage(); }
 	public TThrowable getCause() { return cause; }
-	public TThrowable initCause(TThrowable c) { if (cause != null) throw new IllegalStateException("Can't overwrite cause with " + (c == null ? "a null" : c.toString())); cause = c; return this; }
+	public TThrowable initCause(TThrowable c) { if (c == this) throw new IllegalArgumentException("Self-causation not permitted"); if (cause != null) throw new IllegalStateException("Can't overwrite cause with " + (c == null ? "a null" : c.toString())); cause = c; return this; }
 	public TThrowable fillInStackTrace() { return this; }
 	public final void addSuppressed(TThrowable t) {
 		if (t == this) throw new IllegalArgumentException("Self-suppression not permitted"); if (t == null) throw new NullPointerException("Cannot suppress a null exception.");

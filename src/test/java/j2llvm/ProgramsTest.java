@@ -14,6 +14,10 @@ class ProgramsTest {
 	/** The same programs, with their objects on the heap. */
 	@ParameterizedTest @MethodSource("programs") void sameOnTheHeap(String name) throws Throwable { run("programs", name, true, name.equals("Fused") ? "x86-64-v3" : null); }
 
+	/** Programs that need a heap, in src/test/heap. */
+	static Stream<String> heapPrograms() throws IOException { return Files.list(Path.of("src/test/heap")).map(p -> p.getFileName().toString().replace(".java", "")).sorted(); }
+	@ParameterizedTest @MethodSource("heapPrograms") void heap(String name) throws Throwable { run("heap", name, true, null, "smallest"); }
+
 	static void run(String folder, String name, boolean heap, String... cpus) throws Throwable {
 		var bad = new ArrayList<String>(); var r = new Random(name.hashCode());
 		for (var cpu : cpus == null ? new String[] { null } : cpus) try (var t = new Twice(name, Map.of(name + ".java", Files.readString(Path.of("src/test", folder, name + ".java"))), cpu, heap)) {

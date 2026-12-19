@@ -38,7 +38,7 @@ public abstract class TAbstractList<E> extends TAbstractCollection<E> implements
 
 	@Override public Iterator<E> iterator() { return new TListSteps<>(this, 0); }
 	@Override public ListIterator<E> listIterator() { return listIterator(0); }
-	@Override public ListIterator<E> listIterator(int at) { if (at < 0 || at > size()) throw new IndexOutOfBoundsException("Index: " + at); return new TListSteps<>(this, at); }
+	@Override public ListIterator<E> listIterator(int at) { place(at, size()); return new TListSteps<>(this, at); }
 	@Override public List<E> subList(int from, int to) {
 		if (from < 0) throw new IndexOutOfBoundsException("fromIndex = " + from); if (to > size()) throw new IndexOutOfBoundsException("toIndex = " + to); if (from > to) throw new IllegalArgumentException("fromIndex(" + from + ") > toIndex(" + to + ")");
 		return new TSubList<>(this, from, to - from);

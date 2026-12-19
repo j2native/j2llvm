@@ -27,7 +27,7 @@ public class THashMap<K, V> extends TAbstractMap<K, V> implements Cloneable, jav
 	int changes;
 
 	public THashMap() { load = 0.75f; }
-	public THashMap(int room) { this(room, 0.75f); }
+	public THashMap(int room) { if (room < 0) throw new IllegalArgumentException("Illegal initial capacity: " + room); load = 0.75f; limit = power(room); }
 	public THashMap(int room, float load) {
 		if (room < 0) throw new IllegalArgumentException("Illegal initial capacity: " + room); if (load <= 0 || load != load) throw new IllegalArgumentException("Illegal load factor: " + load);
 		this.load = load; limit = power(room);

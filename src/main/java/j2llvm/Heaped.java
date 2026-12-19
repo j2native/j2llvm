@@ -65,9 +65,11 @@ abstract class Heaped extends Arith {
 	void write(TypeKind k) {
 		var v = pop(); var i = num(); var a = pop(); if (w.kind(a.t()) == Kind.NULL || a.t().can.isEmpty()) { sure(a); return; }
 		var stored = k == TypeKind.REFERENCE ? "ptr" : Data.stored(a.t().can.iterator().next()); a.t().can.forEach(x -> c.flows.add(x + STORED, Set.of("yes")));
-		if (k == TypeKind.REFERENCE) { if (w.kind(v.t()) == Kind.POINTER) throw new Refusal(Rule.POINTER, "stored in an array"); a.t().can.forEach(x -> flows(x + "[]", v.t())); }
+		if (k == TypeKind.REFERENCE) { if (w.kind(v.t()) == Kind.POINTER) throw new Refusal(Rule.POINTER, "stored in an array"); a.t().can.forEach(x -> c.flows.add(x + "[]", fitting(x, v.t().can))); }
 		var p = place(a, i, stored); if (k == TypeKind.REFERENCE) fitting(a, v); ln("store " + stored + " " + (stored.equals(v.t().ll) ? v.v() : let("trunc i32 " + v.v() + " to " + stored)) + ", ptr " + p);
 	}
+	/** Those of these classes that an array of class x can hold: storing another throws. */
+	private Set<String> fitting(String x, Set<String> can) { return can.stream().filter(k -> w.supers(k).contains(World.part(x))).collect(Collectors.toCollection(TreeSet::new)); }
 	/** An array may be one of a narrower type than the program sees. Asked only where the classes that get there make it possible. */
 	private void fitting(Val a, Val v) {
 		for (var x : a.t().can) {
@@ -86,9 +88,10 @@ abstract class Heaped extends Arith {
 	void move(Val from, Val at, Val to, Val into, Val n) {
 		sure(from); sure(to); if (from.t().can.isEmpty() || to.t().can.isEmpty()) return; var types = new TreeSet<>(from.t().can); types.addAll(to.t().can); var sizes = types.stream().filter(x -> x.startsWith("[")).map(Data::stored).map(s -> s == null ? "ptr" : s).distinct().toList();
 		if (sizes.size() != 1 || !types.stream().allMatch(x -> x.startsWith("["))) throw new Refusal(Rule.UNSUPPORTED, "System.arraycopy between " + String.join(" and ", types));
-		if (sizes.getFirst().equals("ptr")) for (var x : to.t().can) for (var y : from.t().can) { var more = c.flows.get(y + "[]"); c.flows.add(x + "[]", more); if (more.stream().anyMatch(k -> !w.supers(k).contains(World.part(x)))) throw new Refusal(Rule.UNSUPPORTED, "System.arraycopy from " + y + " to " + x + ", where an element may not fit"); }
+		var all = new ArrayList<String>(); if (sizes.getFirst().equals("ptr")) for (var x : to.t().can) { var fits = true; for (var y : from.t().can) { var more = c.flows.get(y + "[]"); c.flows.add(x + "[]", fitting(x, more)); fits &= fitting(x, more).size() == more.size(); } if (fits) all.add(x); }
+		if (sizes.getFirst().equals("ptr") && all.size() < to.t().can.size()) need(let("or i1 " + let("icmp eq i32 " + classOf(from.v()) + ", " + classOf(to.v())) + ", " + one(to, all)), "java.lang.UnsupportedOperationException: System.arraycopy between arrays of different classes");
 		to.t().can.forEach(x -> c.flows.add(x + STORED, Set.of("yes"))); var place = number(c.place(m, line));
-		var bad = call(RAISE, "copy(IIIII)Z", at, new Val(Ty.I32, length(from.v())), into, new Val(Ty.I32, length(to.v())), n); need(let("icmp eq i32 " + bad.v() + ", 0"), () -> raise(call(RAISE, "copied(IIIIII)Ljava/lang/Throwable;", at, new Val(Ty.I32, length(from.v())), into, new Val(Ty.I32, length(to.v())), n, place)));
+		var bad = call(RAISE, "copy(IIIII)Z", at, new Val(Ty.I32, length(from.v())), into, new Val(Ty.I32, length(to.v())), n); need(let("icmp eq i32 " + bad.v() + ", 0"), () -> raise(call(RAISE, "copied(IIIIILjava/lang/String;I)Ljava/lang/Throwable;", at, new Val(Ty.I32, length(from.v())), into, new Val(Ty.I32, length(to.v())), n, new Val(c.layout.ref(World.STRING, Set.of(World.STRING)), c.data.text((sizes.getFirst().equals("ptr") ? "object array" : World.desc(types.first()).componentType().displayName()).intern())), place)));
 		call(HEAP, "move(Lj2n/Address;ILj2n/Address;III)V", new Val(c.pointer, from.v()), at, new Val(c.pointer, to.v()), into, n, number(shift(types.first())));
 	}
 	void copied(Val a) {

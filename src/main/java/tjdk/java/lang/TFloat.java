@@ -12,6 +12,7 @@ public final class TFloat extends Number implements Comparable<Float> {
 	@Override public boolean equals(Object o) { return o instanceof Float v && Float.compare(v.floatValue(), value) == 0; }
 	@Override public int hashCode() { return Float.hashCode(value); }
 	@Override public int compareTo(Float o) { return Float.compare(value, o.floatValue()); }
-	@Override public String toString() { return Float.toString(value); }
+	@Override public String toString() { return toString(value); }
+	public static String toString(float v) { return TDecimals.of(v); }
 	public boolean isNaN() { return value != value; }
 }

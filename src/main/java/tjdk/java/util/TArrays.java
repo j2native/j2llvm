@@ -5,7 +5,7 @@ import java.util.*;
 
 /** java.util.Arrays, as far as it is here. */
 public final class TArrays {
-	private static void range(int n, int from, int to) { if (from > to) throw new IllegalArgumentException("fromIndex(" + from + ") > toIndex(" + to + ")"); if (from < 0) throw new ArrayIndexOutOfBoundsException(from); if (to > n) throw new ArrayIndexOutOfBoundsException(to); }
+	private static void range(int n, int from, int to) { if (from > to) throw new IllegalArgumentException("fromIndex(" + from + ") > toIndex(" + to + ")"); if (from < 0) throw new ArrayIndexOutOfBoundsException(from); if (to > n) throw new ArrayIndexOutOfBoundsException(to); }          // the exception makes a text of the index
 	private static int part(int n, int from, int to) { if (from > to) throw new IllegalArgumentException(from + " > " + to); if (from < 0 || from > n) throw new ArrayIndexOutOfBoundsException(from); return to - from; }
 
 	public static byte[] copyOf(byte[] a, int n) { var r = like(a, n); System.arraycopy(a, 0, r, 0, Math.min(a.length, n)); return r; }
