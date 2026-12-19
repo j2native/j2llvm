@@ -14,7 +14,7 @@ final class Layout {
 
 	/** The fields of a class by "declaring class.name". An enum object holds only its place in the list of constants; its other fields are fixed tables. */
 	SequencedMap<String, Place> of(String c) {
-		if (version != flows.version) { places.clear(); version = flows.version; }
+		if (version != flows.version && !w.heap) { places.clear(); version = flows.version; }
 		var known = places.get(c); if (known != null) return known;
 		var r = new LinkedHashMap<String, Place>();
 		if (!open.add(c))
@@ -37,6 +37,8 @@ final class Layout {
 	}
 	/** The bytes an object of this class takes on the heap. */
 	int size(String c) { return (end(of(c)) + 7) / 8 * 8; }
+	/** What lies at a place, with the classes known by now: on the heap the places themselves never change. */
+	Ty held(String field, Place p) { return w.heap && p.type().cls != null ? ref(p.type().cls, flows.get(field)) : p.type(); }
 	private static int end(SequencedMap<String, Place> r) { return r.isEmpty() ? 4 : r.lastEntry().getValue().at() + r.lastEntry().getValue().size(); }
 	private List<String> parents(String c) { var r = new ArrayList<String>(); for (var k = c; k != null; k = w.superOf(k)) r.addFirst(k); return r; }
 	int width(Ty t) { return w.kind(t) == Kind.VALUE ? t.size : t.ll.equals("ptr") || t.wide() ? 8 : 4; }

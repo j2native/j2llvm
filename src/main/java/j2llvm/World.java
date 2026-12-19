@@ -13,6 +13,7 @@ final class World {
 	final Set<String> user = new TreeSet<>(), theirs = new HashSet<>();          // theirs: written with TeaVM's names for j2n
 	final Set<String> ours = new HashSet<>();          // classes of tjdk
 	private final Map<String, ClassModel> jdk = new HashMap<>();
+	private final Map<String, Map<String, Method>> methods = new HashMap<>();
 	final List<String> made = new ArrayList<>();          // every class an object is made of; the place in this list is the class number
 	private final Map<String, Set<String>> supers = new HashMap<>();
 	private final Map<String, Boolean> changing = new HashMap<>();
@@ -109,9 +110,11 @@ final class World {
 	private Method own(String c, String sig) {
 		var k = get(c);
 		if (k == null) return null;
-		for (var m : k.methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) return new Method(c, m);
+		var m0 = methods.computeIfAbsent(c, _ -> { var r = new HashMap<String, Method>(); for (var m : k.methods()) { var t = new Method(c, m); r.putIfAbsent(t.sig(), t); } return r; }).get(sig); if (m0 != null) return m0;
 		if (!ours.contains(c) || !BOXES.contains(c) && !isInterface(c)) return null;          // a number class or an interface of tjdk holds only what differs from the JDK's
-		for (var m : jdk.computeIfAbsent(c, x -> ClassFile.of().parse(file(x))).methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) return new Method(c, m);
+		for (var m : jdk.computeIfAbsent(c, x -> ClassFile.of().parse(file(x))).methods()) if (sig.equals(m.methodName().stringValue() + m.methodType().stringValue())) {
+			var t = new Method(c, m); methods.get(c).put(sig, t); return t;
+		}
 		return null;
 	}
 

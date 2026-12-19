@@ -60,7 +60,7 @@ abstract class Values extends Heaped {
 		var v = op == Opcode.PUTFIELD ? pop() : null; var o = pop();
 		if (w.kind(o.t()) == Kind.NULL) { if (v == null) never(o, type.isPrimitive() ? c.layout.of(type, "") : null); else sure(o); return; }
 		var p = c.layout.place(owner, name); if (p == null) throw new Refusal(Rule.TJDK, World.dotted(owner) + "." + name); sure(o); var place = at(o.v(), p.at());
-		if (v == null) { push(p.type(), let("load " + p.type().ll + ", ptr " + place)); return; }
+		if (v == null) { push(c.layout.held(c.layout.holder(owner, name) + "." + name, p), let("load " + p.type().ll + ", ptr " + place)); return; }
 		if (v.t().cls != null) { fits(v.t(), World.name(type), "field " + name); flows(c.layout.holder(owner, name) + "." + name, v.t()); }
 		ln("store " + p.type().ll + " " + v.v() + ", ptr " + place);
 	}

@@ -50,7 +50,7 @@ public final class Compiler {
 			refusals.add(r);
 		}
 		refuse(); var out = new StringBuilder(); long before;
-		do { before = known(); pass(out); } while (before != known());
+		do { if (w.heap) settle(); before = known(); pass(out); } while (before != known());
 		if (w.heap) { w.order(); pass(out); }
 		refuse(); out.append(doors.text(inner ? "hidden " : target.windows() ? "dllexport " : ""));
 
@@ -62,6 +62,14 @@ public final class Compiler {
 	}
 	private long known() { return flows.version * 1_000_000L + (order.size() + needing.size()) * 1000L + w.made.size(); }
 
+	/** Follows the classes by translating again only the methods that asked for something that has grown. A whole pass afterwards is the proof that nothing was missed. */
+	private void settle() {
+		for (int done = 0; done < order.size() || !flows.stale.isEmpty(); ) {
+			var next = new ArrayList<>(order.subList(done, order.size())); done = order.size(); flows.stale.forEach(k -> next.add(reached.get(k))); flows.stale.clear();
+			for (var m : next) { flows.reader = m.key(); translate(m); }
+		}
+		flows.reader = null; flows.stale.clear();
+	}
 	/** Writes every method once, with what is known by now. */
 	private void pass(StringBuilder out) {
 		out.setLength(0); refusals.clear(); data.clear(); image.names.clear(); declares.clear(); texts.clear();

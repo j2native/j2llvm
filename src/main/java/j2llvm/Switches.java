@@ -96,7 +96,7 @@ abstract class Switches extends Values {
 		var a = pop(); var all = new ArrayList<Val>(); var so = w.simple(k) + "[";
 		for (var f : (Iterable<FieldModel>) w.fields(k)::iterator) {
 			var n = f.fieldName().stringValue(); all.add(literal(so + n + "=")); var p = c.layout.place(k, n);
-			all.add(text(p.type(), f.fieldTypeSymbol(), let("load " + p.type().ll + ", ptr " + at(a.v(), p.at())))); so = ", ";
+			all.add(text(c.layout.held(k + "." + n, p), f.fieldTypeSymbol(), let("load " + p.type().ll + ", ptr " + at(a.v(), p.at())))); so = ", ";
 		}
 		all.add(literal(all.isEmpty() ? so + "]" : "]")); join(all);
 	}
@@ -111,7 +111,7 @@ abstract class Switches extends Values {
 		var i = 0;
 		var depth = stack.size();
 		for (var p : c.layout.of(k).entrySet()) {
-			mark("E" + n + "_" + i++); var t = p.getValue().type(); var x = at(a.v(), p.getValue().at()); var y = at(b.v(), p.getValue().at()); String hit;
+			mark("E" + n + "_" + i++); var t = c.layout.held(p.getKey(), p.getValue()); var x = at(a.v(), p.getValue().at()); var y = at(b.v(), p.getValue().at()); String hit;
 			switch (w.kind(t)) {
 				case VALUE -> { part(k, p.getKey(), "equals", "(Ljava/lang/Object;)Z", new Val(t, x), new Val(t, y)); hit = let("icmp ne i32 " + num() + ", 0"); }
 				case OBJECT -> hit = alike(new Val(t, let("load ptr, ptr " + x)), new Val(t, let("load ptr, ptr " + y)));
@@ -159,7 +159,7 @@ abstract class Switches extends Values {
 	private void hash(String k) {
 		var a = pop(); var r = "0";
 		for (var f : (Iterable<FieldModel>) w.fields(k)::iterator) {
-			var p = c.layout.place(k, f.fieldName().stringValue()); var t = p.type(); var d = f.fieldTypeSymbol(); var x = at(a.v(), p.at());
+			var p = c.layout.place(k, f.fieldName().stringValue()); var t = c.layout.held(k + "." + f.fieldName().stringValue(), p); var d = f.fieldTypeSymbol(); var x = at(a.v(), p.at());
 			switch (w.kind(t)) {
 				case VALUE -> part(k, "." + f.fieldName().stringValue(), "hashCode", "()I", new Val(t, x));
 				case OBJECT -> {
