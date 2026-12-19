@@ -181,7 +181,7 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
 - Programs with a heap: 70 programs, 58,800 calls, no difference. Objects that change under several names, `null`, arrays, lists, maps, strings, static fields, and exceptions of every kind, thrown and caught.
 - One program for each feature (12, and 5 more that need a heap; the 12 run in both modes), one for C functions called by their address, one for each kind of refusal (18, with the exact line and rule), and 19 programs that must stop with Java's exception at Java's line.
-- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants faults in the compiler and in `tjdk`, one at a time, and the tests have to notice. Of 30 in what a heap brought, 25 were noticed at first; the other five showed holes in the tests, and now all 30 are. In the first version of the tests it was 12 of 19, see below.
+- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 62 faults in the compiler and in `tjdk`, one at a time. All 62 are noticed. Of the 30 in what the heap brought it was 25 at first; the other five showed holes in the tests. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
 
