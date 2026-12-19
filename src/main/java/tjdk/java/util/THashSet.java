@@ -10,7 +10,7 @@ public class THashSet<E> extends TAbstractSet<E> implements Cloneable, java.io.S
 	public THashSet() { this(new THashMap<>()); }
 	public THashSet(int room) { this(new THashMap<>(room)); }
 	public THashSet(int room, float load) { this(new THashMap<>(room, load)); }
-	public THashSet(Collection<? extends E> c) { this(new THashMap<>(Math.max((int) (c.size() / .75f) + 1, 16))); addAll(c); }
+	public THashSet(Collection<? extends E> c) { this(new THashMap<>(THashMap.room(Math.max(c.size(), 12), .75f))); addAll(c); }
 	THashSet(THashMap<E, Object> map) { this.map = map; }
 
 	@Override public int size() { return map.size(); }

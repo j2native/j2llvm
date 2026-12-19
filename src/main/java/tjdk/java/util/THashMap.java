@@ -32,7 +32,13 @@ public class THashMap<K, V> extends TAbstractMap<K, V> implements Cloneable, jav
 		if (room < 0) throw new IllegalArgumentException("Illegal initial capacity: " + room); if (load <= 0 || load != load) throw new IllegalArgumentException("Illegal load factor: " + load);
 		this.load = load; limit = power(room);
 	}
-	public THashMap(Map<? extends K, ? extends V> m) { this(); if (m.size() > 0) limit = power((int) (m.size() / load + 1)); putAll(m); }
+	public THashMap(Map<? extends K, ? extends V> m) { this(); putAll(m); }
+	static int room(int size, float load) { return (int) Math.ceil(size / (double) load); }
+	/** The number of rows decides the order, so a map grows for many entries at once as the JDK's does. */
+	@Override public void putAll(Map<? extends K, ? extends V> m) {
+		var more = m.size(); if (more == 0) return; if (rows != null) while (more > limit && rows.length < 1 << 30) grow(); else if (room(more, load) > limit) limit = power(room(more, load));
+		for (var e : m.entrySet()) put(e.getKey(), e.getValue());
+	}
 	private static int power(int n) { return n <= 1 ? 1 : n >= 1 << 30 ? 1 << 30 : Integer.highestOneBit(n - 1) << 1; }
 
 	private static int hash(Object k) { if (k == null) return 0; var h = k.hashCode(); return h ^ h >>> 16; }
