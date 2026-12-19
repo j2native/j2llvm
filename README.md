@@ -4,6 +4,8 @@
 
 Java class files to small native libraries and programs, through LLVM loaded in the JVM. No C compiler, no garbage collector, no runtime: what comes out is the code you wrote, and nothing beside it.
 
+Part of [j2native](https://github.com/j2native), beside [j2asm](https://github.com/j2native/j2asm).
+
 You write plain Java, run and debug it on the JVM, and compile the same class files when you want them native:
 
 ```java
