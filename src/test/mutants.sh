@@ -20,7 +20,7 @@ Layout.java|.max(r, (end|.min(r, (end|room for the largest object
 Compiler.java|"zext " : "sext ") + s + " %p"|"sext " : "sext ") + s + " %p"|a char from C
 Calls.java|"max", "smax"|"max", "umax"|Math.max
 Calls.java|"min", "minimum"|"min", "maximum"|Math.min of floats
-Statics.java|why = "running its class|why = "" + "|start-up code that fails
+Statics.java|bad.put(c, why);|bad.put(c, "");|start-up code that fails or has effects
 Emit.java|if (a == Kind.POINTER && b != a)|if (false)|an Address taken for an object
 rt/Remainder.java|ea > 0 ?|ea >= 0 ?|a remainder that is very small
 rt/Memory.java|i = n;|i = n - 1;|memmove loses a byte
@@ -31,7 +31,7 @@ while IFS='|' read -r file from to what; do
 	f="src/main/java/j2llvm/$file"
 	FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$f"
 	if cmp -s "$f" "target/main-before/java/j2llvm/$file"; then echo "NOT APPLIED  $what"; continue; fi
-	if mvn -q -o test -Dprograms=6 -Dsurefire.skipAfterFailureCount=1 > target/mutant.log 2>&1; then echo "SURVIVED     $what"; survived=$((survived + 1)); elif grep -q 'COMPILATION ERROR' target/mutant.log; then echo "NOT JAVA     $what"; else echo "noticed      $what"; fi
+	if timeout 600 mvn -q -o test -Dprograms=6 -Dsurefire.skipAfterFailureCount=1 > target/mutant.log 2>&1; then echo "SURVIVED     $what"; survived=$((survived + 1)); elif grep -q 'COMPILATION ERROR' target/mutant.log; then echo "NOT JAVA     $what"; else echo "noticed      $what"; fi
 	cp "target/main-before/java/j2llvm/$file" "$f"
 done <<< "$mutants"
 rm -rf target/main-before hs_err_pid*; echo "$survived survived"

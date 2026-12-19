@@ -27,6 +27,7 @@ What is claimed, and the numbers behind it. One Windows 11 laptop (Ryzen 5800H, 
 
 ### The same meaning as on the JVM
 
-- Random programs, compiled once and run on both: 240,000 calls over arithmetic with extreme numbers, 63,000 over objects, no difference.
-- One program for each feature (10, with 93 functions, 400 calls each, for two processors) and one for each refusal (15, every expected line and rule), and 16 programs that must stop, with Java's exception, message and line.
+- Random programs, compiled once and run on both, every value they assign folded into the result: 240,000 calls in 200 programs over arithmetic, 139,440 calls in 166 programs over objects, no difference. (34 more object programs were refused: an object would have held itself.) Every operator and comparison over all pairs of some twenty extreme numbers.
+- One program for each feature (11, one of them every operator by itself; 400 random calls for each function, for two processors) and one for each refusal (15, every expected line and rule), and 16 programs that must stop, with Java's exception, message and line.
+- The tests themselves are tested: `src/test/mutants.sh` plants 21 faults in the compiler, one at a time, and every one makes a test fail.
 - Linux x64, built on Windows: the colour kernel and the objects give the same results there. ARM64: builds, never run.
