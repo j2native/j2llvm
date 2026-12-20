@@ -4,7 +4,7 @@ import module java.base;
 import picocli.CommandLine;
 import picocli.CommandLine.*;
 
-@Command(name = "j2llvm", mixinStandardHelpOptions = true, version = "j2llvm 0.1, LLVM " + Toolchain.VERSION, sortOptions = false, description = "Compiles Java to a small native library or program, through LLVM. Every method marked @Export becomes a C function.")
+@Command(name = "j2llvm", mixinStandardHelpOptions = true, versionProvider = Main.Version.class, sortOptions = false, description = "Compiles Java to a small native library or program, through LLVM. Every method marked @Export becomes a C function.")
 public final class Main implements Callable<Integer> {
 	@Parameters(arity = "1..*", paramLabel = "<program>", description = "Java sources, or folders of them; or class files: folders or jars") List<Path> program;
 	@Option(names = { "-cp", "--class-path" }, paramLabel = "<path>", description = "Libraries of Java, folders or jars, as for javac. Only the classes the program uses are compiled") String classpath;
@@ -20,6 +20,10 @@ public final class Main implements Callable<Integer> {
 	@Option(names = "--link", paramLabel = "<file>", description = "A library that @Import methods come from, when @Import itself does not name it. kernel32.dll is always there, and on Linux C's own library") List<Path> link = List.of();
 	@Option(names = "--no-messages", description = "Stop without saying why when an exception is thrown; a few hundred bytes smaller") boolean silent;
 	@Option(names = "--keep", description = "Keep LLVM's text, the assembly and the object file beside the result") boolean keep;
+
+	static final class Version implements IVersionProvider {
+		@Override public String[] getVersion() { var v = Main.class.getPackage().getImplementationVersion(); return new String[] { "j2llvm " + (v == null ? "in development" : v) + ", LLVM " + Toolchain.VERSION }; }
+	}
 
 	@Override public Integer call() throws Exception {
 		if (!List.of("0", "1", "2", "3", "s", "z").contains(level)) { System.err.println("j2llvm: -O takes 0, 1, 2, 3, s or z, not " + level); return 2; }

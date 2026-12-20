@@ -7,7 +7,11 @@ The names and the idea of Address, @Import, @Export and Function in the package 
 TeaVM's interop library (org.teavm.interop), https://teavm.org, Copyright the TeaVM authors (Alexey Andreev and contributors),
 Apache License, Version 2.0. The code in j2n was written anew, on Java's Foreign Function and Memory API.
 
-The collections in src/main/java/tjdk/java/util (AbstractCollection, AbstractList, ArrayList, AbstractMap, HashMap) are derived from
+The collections in compiler/src/main/java/tjdk/java/util (AbstractCollection, AbstractList, ArrayList, AbstractMap, HashMap) are derived from
 TeaVM's class library (org.teavm.classlib), Copyright 2014 Alexey Andreev, Apache License, Version 2.0, and were changed; each file says so.
 
 Double.toString and Float.toString follow Raffaello Giulietti, "The Schubfach way to render doubles".
+
+The jar that ends in -all holds picocli, https://picocli.info, Copyright 2017 Remko Popma, Apache License, Version 2.0.
+LLVM and its linker are not part of any file here. They are fetched from https://github.com/mstorsjo/llvm-mingw when first used, under their
+own licence (Apache License, Version 2.0, with LLVM Exceptions).

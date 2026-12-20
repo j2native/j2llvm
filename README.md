@@ -223,6 +223,8 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
 - Programs with a heap: 70 programs, 58,800 calls, no difference. Objects that change under several names, `null`, arrays, lists, maps, strings, static fields, and exceptions of every kind, thrown and caught.
 - One program for each feature (12, and 5 more that need a heap; the 12 run in both modes), one for C functions called by their address, one for each kind of refusal (18, with the exact line and rule), and 19 programs that must stop with Java's exception at Java's line.
+- Whole programs, started by `java` and natively with the same command lines and variables of the environment: the same output and exit code. Bytes that are no UTF-8 become the same characters as in the JDK, tried with 200,000 random pieces.
+- The bindings: calls with every type give what the JVM gives, and eleven wrong calls do not compile.
 - **The tests are tested.** [`mutants.sh`](compiler/src/test/mutants.sh) plants 62 faults in the compiler and in `tjdk`, one at a time. All 62 are noticed. Of the 30 in what the heap brought it was 25 at first; the other five showed holes in the tests. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
@@ -268,7 +270,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
 - **Functions of C that take any number of arguments,** such as `printf`, are called as if they took exactly those named in the `@Import`. Whole numbers arrive, floats do not on Windows.
 - **macOS,** as a system to run on and to build for. ARM64 output has never been run.
-- **No Maven plugin and no release** yet.
+- **No release** yet: build it once, as at the top of this page.
 
 ## Use it
 
@@ -317,7 +319,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 3. **Write LLVM's text.** Locals, stack entries and objects all lie on the stack; LLVM's first pass turns them into registers, so no data-flow analysis is needed here.
 4. **LLVM**, loaded into the same JVM through FFM (bindings by jextract), optimises and writes the object file. **lld** links it.
 
-The compiler is about 2,700 lines of Java, `tjdk` another 1,500. The runtime is Java too, compiled by the compiler itself and linked only when needed: the heap, the message of an exception, `%` on floats, and the memory functions that LLVM calls on its own.
+The compiler is about 3,200 lines of Java, `tjdk` another 1,500. The runtime, 400 lines, is Java too, compiled by the compiler itself and linked only when needed: the heap, the message of an exception, `%` on floats, the command line, and the memory functions that LLVM calls on its own.
 
 ## Licence
 
