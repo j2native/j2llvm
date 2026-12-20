@@ -27,6 +27,18 @@ final class Support {
 		}
 		return r;
 	}
+	/** Whether an object file has code that C runs before main, as a constructor of C++ is, and here nobody would run it. Linux itself runs what a library has in .init_array, and never what older compilers put into .ctors. */
+	static boolean early(byte[] object, boolean library) {
+		var b = ByteBuffer.wrap(object).order(ByteOrder.LITTLE_ENDIAN);
+		if (b.getInt(0) == 0x464C457F) {
+			int at = (int) b.getLong(40), size = b.getShort(58), texts = (int) b.getLong(at + b.getShort(62) * size + 24);
+			for (int i = 0; i < b.getShort(60); i++) { var name = text(b, texts + b.getInt(at + i * size)); if (name.startsWith(".ctors") || !library && (name.startsWith(".init_array") || name.startsWith(".preinit_array"))) return true; }
+			return false;
+		}
+		var names = b.getInt(8) + b.getInt(12) * 18;
+		for (int i = 0; i < b.getShort(2); i++) { var name = text(b.slice(20 + b.getShort(16) + i * 40, 8), 0); if (name.startsWith("/")) name = text(b, names + Integer.parseInt(name.substring(1))); if (name.startsWith(".ctors") || name.startsWith(".CRT$X")) return true; }
+		return false;
+	}
 	/** The libraries that a program for Windows asks for, from its import table. */
 	static Set<String> libraries(byte[] exe) {
 		var b = ByteBuffer.wrap(exe).order(ByteOrder.LITTLE_ENDIAN); var at = b.getInt(b.getInt(60) + 24 + 120); var r = new TreeSet<String>(); if (at == 0) return r;

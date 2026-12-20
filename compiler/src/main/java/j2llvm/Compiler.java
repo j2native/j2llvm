@@ -147,6 +147,7 @@ public final class Compiler {
 		var name = m.named(IMPORT); var module = Objects.requireNonNullElse(m.named(IMPORT, "module"), "");
 		if (name == null || !m.is(AccessFlag.STATIC)) throw new Refusal(Rule.NATIVE, World.dotted(m.owner()) + "." + m.name());
 		if (doors.exports.containsKey(name)) throw new Refusal(Rule.EXPORT, doors.exports.get(name).name(), "the program also calls a C function of the name " + name);
+		if (target.windows() && !library && Set.of("atexit", "_onexit", "_crt_atexit").contains(name)) throw new Refusal(Rule.UNSUPPORTED, name + " in a program for Windows, which ends without C's exit, so that the function would never be called");
 		var symbol = target.mac() ? MacLibrary.symbol(target, name, module) : name;
 		modules.merge(symbol, module, (a, b) -> { if (!a.isEmpty() && !b.isEmpty() && !a.equals(b)) throw new Refusal(Rule.UNSUPPORTED, "two C functions of the name " + name + ", in " + a + " and in " + b); return a.isEmpty() ? b : a; });
 		var r = layout.of(m.desc().returnType(), "");

@@ -11,13 +11,20 @@ import j2llvm.rt.*;
 final class Start {
 	static final String STACK = "j2n_stack", EXIT = "j2n_exit", BEGIN = "j2n_begin", WITH_C = "j2n_with_c";
 
-	/** What C's own start-up code says to its library on Windows before anything else: this is a program with a console. Without it C does not tell the system when it sends the output elsewhere. */
+	private static final String WRONG = "_set_invalid_parameter_handler";
+	/**
+	 * What C's own start-up code says to its library on Windows before anything else. This is a program with a console: without it C does not tell the system
+	 * when it sends the output elsewhere. And a wrong argument, such as a file number that is closed, gives an error back, as in every program of mingw:
+	 * without it the library ends the process. The old msvcrt.dll does so by itself and has no such function.
+	 */
 	static Map<String, String> told(Set<String> libraries) {
-		var r = new TreeMap<String, String>(); for (var l : libraries) if (l.equals("msvcrt.dll")) r.put("__set_app_type", l); else if (l.equals("ucrtbase.dll")) r.put("_set_app_type", l); else if (l.startsWith("api-ms-win-crt-")) r.putIfAbsent("_set_app_type", "api-ms-win-crt-runtime-l1-1-0.dll"); return r;
+		var r = new TreeMap<String, String>(); if (libraries.contains("msvcrt.dll")) r.put("__set_app_type", "msvcrt.dll");
+		var today = libraries.contains("ucrtbase.dll") ? "ucrtbase.dll" : libraries.stream().anyMatch(l -> l.startsWith("api-ms-win-crt-")) ? "api-ms-win-crt-runtime-l1-1-0.dll" : null; if (today != null) for (var f : List.of("_set_app_type", WRONG)) r.put(f, today); return r;
 	}
 	static String withC(Target t, String begin, Set<String> functions) {
-		var r = new StringBuilder("target triple = \"" + t.triple + "\"\ndeclare i32 @\"" + begin + "\"()\n"); for (var f : functions) r.append("declare dllimport void @").append(f).append("(i32)\n");
-		r.append("define i32 @" + WITH_C + "() nounwind {\n"); for (var f : functions) r.append("  call void @").append(f).append("(i32 1)\n"); return r.append("  %r = call i32 @\"").append(begin).append("\"()\n  ret i32 %r\n}\n").toString();
+		var r = new StringBuilder("target triple = \"" + t.triple + "\"\ndeclare i32 @\"" + begin + "\"()\ndefine internal void @j2n_wrong(ptr %what, ptr %function, ptr %file, i32 %line, i64 %none) nounwind {\n  ret void\n}\n"); var calls = new StringBuilder();
+		for (var f : functions) { r.append("declare dllimport ").append(f.equals(WRONG) ? "ptr @" + f + "(ptr)\n" : "void @" + f + "(i32)\n"); calls.append(f.equals(WRONG) ? "  %before = call ptr @" + f + "(ptr @j2n_wrong)\n" : "  call void @" + f + "(i32 1)\n"); }
+		return r + "define i32 @" + WITH_C + "() nounwind {\n" + calls + "  %r = call i32 @\"" + begin + "\"()\n  ret i32 %r\n}\n";
 	}
 
 	/** A call to the kernel, in LLVM's text: the number as an i32, then six numbers. */

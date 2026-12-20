@@ -85,8 +85,8 @@ class StartedTest {
 	@Test @EnabledOnOs(OS.WINDOWS) void withCOnWindows() throws Exception {
 		var source = Files.readString(Path.of("src/test/imports/windows/Talks.java")); var folder = Files.createDirectories(Path.of("target", "talks").toAbsolutePath());
 		for (var library : List.of("ucrtbase", "msvcrt", "api-ms-win-crt")) {
-			var s = library.startsWith("api") ? source.replaceAll("(name = \"(_?\\w+)\", module = )\"ucrtbase\"", "$1\"api-ms-win-crt-$2-l1-1-0\"").replace("crt-puts-", "crt-stdio-").replace("crt-malloc-", "crt-heap-").replace("crt-_open-", "crt-stdio-").replace("crt-_dup2-", "crt-stdio-") : source.replace("ucrtbase", library);
-			var f = folder.resolve("Talks.java"); Files.writeString(f, s); var exe = program("Talks", f); assertEquals(new Said(0, "from C\n"), run(Map.of(), List.of(exe.toString())), library); assertEquals(new Said(3, "from C\n"), run(Map.of(), List.of(exe.toString(), "exit")), library);
+			var s = library.startsWith("api") ? source.replaceAll("(name = \"(_?\\w+)\", module = )\"ucrtbase\"", "$1\"api-ms-win-crt-$2-l1-1-0\"").replace("crt-puts-", "crt-stdio-").replace("crt-malloc-", "crt-heap-").replace("crt-_open-", "crt-stdio-").replace("crt-_dup2-", "crt-stdio-").replace("crt-_setmode-", "crt-stdio-").replace("crt-_close-", "crt-stdio-") : source.replace("ucrtbase", library);
+			var f = folder.resolve("Talks.java"); Files.writeString(f, s); var exe = program("Talks", f); assertEquals(new Said(0, "from C\n"), run(Map.of(), List.of(exe.toString())), library); assertEquals(new Said(3, "from C\n"), run(Map.of(), List.of(exe.toString(), "exit")), library); assertEquals(new Said(0, "-1 -1 and it goes on\nfrom C\n"), run(Map.of(), List.of(exe.toString(), "wrong")), library);
 			var file = folder.resolve(library + ".txt"); Files.deleteIfExists(file); assertEquals(new Said(0, "from Java, before\n"), run(Map.of(), List.of(exe.toString(), file.toString())), library); assertEquals("from Java, after\nfrom C\n", Files.readString(file).replace("\r\n", "\n"), library);
 		}
 	}
@@ -96,6 +96,28 @@ class StartedTest {
 		for (var t : List.of(Target.WINDOWS_X64, Target.WINDOWS_ARM64)) { var b = new Build(); b.target = t; b.main = "P"; var out = classes.resolveSibling(t.title() + ".exe"); b.run(List.of(classes), out); assertEquals(Set.of("kernel32.dll"), Support.libraries(Files.readAllBytes(out))); }
 	}
 
+	/** An object file with a constructor in it, as C++ makes them: the result of half is right only when that ran first. On Linux compilers put it into .init_array today, and into .ctors long ago. */
+	private static Path early(Target t, boolean old, Path folder) throws IOException {
+		var made = old || !t.linux() ? "@llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @early, ptr null }]\n" : "@begin = global ptr @early, section \".init_array\"\n";
+		var ir = "target triple = \"" + t.triple + "\"\n" + made + "@n = internal global i32 0\ndefine internal void @early() {\n  store volatile i32 2, ptr @n\n  ret void\n}\ndefine i32 @half(i32 %a) {\n  %n = load volatile i32, ptr @n\n  %r = sdiv i32 %a, %n\n  ret i32 %r\n}\n";
+		var f = Files.createDirectories(folder).resolve(old ? "old.o" : "new.o"); Files.write(f, Llvm.compile(Toolchain.get(System.err).llvm(), ir, t, t.cpu, "default<O2>", false)); return f;
+	}
+	private static int go(Path library) throws Throwable { try (var arena = Arena.ofConfined()) { return (int) Linker.nativeLinker().downcallHandle(SymbolLookup.libraryLookup(library, arena).findOrThrow("go"), FunctionDescriptor.of(ValueLayout.JAVA_INT)).invokeExact(); } }
+	/** Code that C's own start would run is refused where nobody runs it: in programs for Linux, in anything for Windows, and everywhere on Linux when it is of the old kind. */
+	@Test void early() throws Throwable {
+		var user = Twice.javac(Path.of("target", "early").toAbsolutePath(), Map.of("P.java", "import j2n.*; class P { @Import(name = \"half\") static native int half(int a); @Export(name = \"go\") static int go() { return half(84); } }"));
+		for (var t : List.of(Target.WINDOWS_X64, Target.WINDOWS_ARM64, Target.LINUX_X64, Target.LINUX_ARM64, Target.MACOS_X64, Target.MACOS_ARM64)) for (var old : new boolean[] { false, true }) for (var entry : new String[] { "go", null }) {
+			var what = t.title() + (old ? "-old" : "-new") + (entry == null ? "-library" : "-program"); var folder = user.resolveSibling(t.title()); var b = new Build(); b.target = t; b.entry = entry; b.libraries = List.of(early(t, old, folder)); var out = folder.resolve(what);
+			if (t.windows() || t.linux() && (old || entry != null)) { assertTrue(assertThrows(IllegalArgumentException.class, () -> b.run(List.of(user), out), what).getMessage().contains("before main"), what); continue; }
+			b.run(List.of(user), out); if (t == Target.host()) assertEquals(42, entry == null ? go(out) : run(Map.of(), List.of(out.toString())).code(), what);
+		}
+	}
+	/** A library leaves C's library as the program that loads it wants it, and a program refuses a function for C's end, which it does not have. */
+	@Test void leftToC() throws Exception {
+		var classes = Twice.javac(Path.of("target", "left-to-c").toAbsolutePath(), Map.of("L.java", "import j2n.*; class L { @Import(name = \"rand\", module = \"ucrtbase\") static native int any(); @Import(name = \"_crt_atexit\", module = \"ucrtbase\") static native int last(Address f); @Export(name = \"go\") static int go() { return any(); } @Export(name = \"ends\") static int ends() { return last(Address.fromLong(0)); } }"));
+		var b = new Build(); b.target = Target.WINDOWS_X64; var dll = classes.resolveSibling("l.dll"); b.run(List.of(classes), dll); var file = Files.readAllBytes(dll); assertTrue(Support.libraries(file).contains("ucrtbase.dll")); assertFalse(new String(file, StandardCharsets.ISO_8859_1).contains("_set_"));
+		b.entry = "ends"; assertTrue(assertThrows(Refused.class, () -> b.run(List.of(classes), classes.resolveSibling("l.exe"))).getMessage().contains("_crt_atexit in a program for Windows"));
+	}
 	/** A library that is part of Windows, by its name only, for methods whose @Import names none: on this processor and on the other one. */
 	@Test void byName() throws Exception {
 		var classes = Twice.javac(Path.of("target", "by-name").toAbsolutePath(), Map.of("Talks.java", Files.readString(Path.of("src/test/imports/windows/Talks.java")).replace(", module = \"ucrtbase\"", "")));
@@ -106,10 +128,10 @@ class StartedTest {
 	}
 	/** An object file, as a C compiler links it: here it goes into a program and into a library, each of which has a start of its own. */
 	@Test void asAPart() throws Throwable {
-		var classes = Twice.javac(Path.of("target", "part").toAbsolutePath(), Map.of("K.java", "import j2n.*; class K { @Export(name = \"half\") static int half(int a, int b) { return a / b; } @Export(name = \"length\") static int length(int n) { return (\"a\" + n).length(); } }")); var o = classes.resolveSibling("k.o"); var b = new Build(); b.heap = true; b.run(List.of(classes), o);
+		var classes = Twice.javac(Path.of("target", "part").toAbsolutePath(), Map.of("K.java", "import j2n.*; class K { @Export(name = \"half\") static int half(int a, int b) { return a / b; } @Export(name = \"length\") static int length(int n) { return (\"a\" + n).length(); } @Export(name = \"cleared\") static void cleared(Address p, int n) { Address.fillZero(p, n); } }")); var o = classes.resolveSibling("k.o"); var b = new Build(); b.heap = true; b.run(List.of(classes), o);
 		var user = Twice.javac(Path.of("target", "user").toAbsolutePath(), Map.of("P.java", "import j2n.*; class P { @Import(name = \"half\") static native int half(int a, int b); @Import(name = \"length\") static native int length(int n); @Export(name = \"go\") static int go() { return half(84, 2) + length(1234); } @Export(name = \"fails\") static int fails() { return half(1, 0); } }"));
 		for (var entry : List.of("go", "fails")) { var p = new Build(); p.entry = entry; p.libraries = List.of(o); var exe = user.resolveSibling(entry + ".exe"); p.run(List.of(user), exe); assertEquals(entry.equals("go") ? 47 : 1, run(Map.of(), List.of(exe.toString())).code()); }
-		var library = user.resolveSibling("p.dll"); var l = new Build(); l.libraries = List.of(o); l.run(List.of(user), library); try (var arena = Arena.ofConfined()) { assertEquals(47, (int) Linker.nativeLinker().downcallHandle(SymbolLookup.libraryLookup(library, arena).findOrThrow("go"), FunctionDescriptor.of(ValueLayout.JAVA_INT)).invokeExact()); }
+		var library = user.resolveSibling("p.dll"); var l = new Build(); l.libraries = List.of(o); l.run(List.of(user), library); assertEquals(47, go(library));
 		b.entry = "half"; assertTrue(assertThrows(IllegalArgumentException.class, () -> b.run(List.of(classes), o)).getMessage().contains("has no start of its own"));
 	}
 	/** A program for Linux, made on any system: alone when it needs nobody, with C's library when it asks for it, and no wrong name goes through. */

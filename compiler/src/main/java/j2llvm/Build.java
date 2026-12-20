@@ -43,7 +43,10 @@ public final class Build {
 	private static boolean part(Path file) { var n = file.getFileName().toString(); return n.endsWith(".o") || n.endsWith(".obj"); }
 	/** What the linker would look for in vain unless the runtime brings it, for the program and for the object files that are linked with it. */
 	private Set<String> missing(byte[] code) throws IOException {
-		if (target.mac()) return Set.of(); var r = new TreeSet<>(Support.missing(code)); for (var l : libraries) if (part(l) && Files.exists(l)) r.addAll(Support.missing(Files.readAllBytes(l))); return r;
+		if (target.mac()) return Set.of(); var r = new TreeSet<>(Support.missing(code)); for (var l : libraries) if (part(l) && Files.exists(l)) {
+			var o = Files.readAllBytes(l); r.addAll(Support.missing(o)); if (Support.early(o, entry == null && main == null)) throw new IllegalArgumentException(l.getFileName() + " has code that C runs before main, as a constructor of C++ is, and here nobody would run it");
+		}
+		return r;
 	}
 	private static long ms(long from, long to) { return (to - from) / 1_000_000; }
 	byte[] object(Toolchain tools, String ir, boolean assembly) { return Llvm.compile(tools.llvm(), ir, target, cpu == null ? target.cpu : cpu, passes(level), assembly); }

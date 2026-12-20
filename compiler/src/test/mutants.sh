@@ -94,7 +94,7 @@ Stub.java|h = (h ^ high >>> 24) & ~high;|h = h & ~high;|linux: the version of a 
 Stub.java|return switch (n) {|if (true) return name; return switch (n) {|linux: a program with a place of its own for environ sees an empty one
 Brought.java|(t.arm() ? 0 : 1)|(t.arm() ? 0 : 3)|linux: stat with the wrong number for its form
 Stub.java|.filter(v -> !v.isEmpty()).distinct()|.filter(v -> false).distinct()|a program that says nothing of the versions it needs
-Start.java|l.equals("ucrtbase.dll")|false|windows: C's library does not know that the program has a console
+Start.java|libraries.contains("ucrtbase.dll")|false|windows: C's library does not know that the program has a console
 Start.java|l.startsWith("api-ms-win-crt-")|false|windows: the same, under its other names
 Support.java|b.getInt(p + 12) != 0; p += 20|b.getInt(p + 12) != 0; p += 40|windows: every second library of a program is overlooked
 Doors.java|m.desc().parameterCount() > 0 && !takes|false|a program that starts at a method with parameters
@@ -106,7 +106,11 @@ Start.java|entry.takes() ? "i32 %n, ptr %all"|entry.takes() ? "i32 1, ptr %all"|
 Dots.java|if (said >= 0) return said;||the number of arguments before the dots of a C function that nobody knows
 Dispatch.java|v.t().ll.equals("float") ? "double "|false ? "double "|a float in the place of the dots
 Build.java|if (!part) ir += begin(start);|ir += begin(start);|windows: an object file with the start of a library in it
-Build.java|if (part(l) && Files.exists(l)) r.addAll|if (false) r.addAll|windows: what an object file asks for that is linked too
+Build.java|r.addAll(Support.missing(o));||windows: what an object file asks for that is linked too
+Support.java|!library && (name|false && (name|a constructor in an object file for a program for Linux
+Support.java|if (name.startsWith(".ctors") ¦¦ !library|if (!library|a constructor of the old kind in an object file for Linux
+Support.java|if (name.startsWith(".ctors") ¦¦ name.startsWith(".CRT|if (name.startsWith(".CRT|a constructor in an object file for Windows
+Start.java|f.equals(WRONG) ? "  %before|false ? "  %before|windows: C's library ends the process for a wrong argument
 Support.java|names + i * 4|names|windows: the functions of a library that is given by its name
 MacLibrary.java|file.contains("/") ? file|file.endsWith("/") ? file|the place of a library for macOS
 MacLibrary.java|? C : Names.library(module, "macos")|? C : C|the library that an @Import names, for macOS
