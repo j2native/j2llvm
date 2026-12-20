@@ -42,7 +42,8 @@ jobs:
       - name: The examples
         run: |
           set -e
-          for e in picture calculator graphics-card; do mvn -B -ntp -q -f examples/$e package; done
+          v=$(mvn -B -ntp -q -N help:evaluate -Dexpression=project.version -DforceStdout)    # the examples name the released version, for people who copy them
+          for e in picture calculator graphics-card; do mvn -B -ntp -q -f examples/$e package -Dj2llvm.version=$v; done
           java -jar examples/picture/target/picture.jar | tee picture.txt
           test "$(grep -c 'the same on the JVM' picture.txt)" = 3
           calc=examples/calculator/target/calc; if [ "$RUNNER_OS" = Windows ]; then calc=$calc.exe; fi
