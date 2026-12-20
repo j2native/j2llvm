@@ -227,7 +227,7 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - One program for each feature (12, and 5 more that need a heap; the 12 run in both modes), one for C functions called by their address, one for each kind of refusal (19, with the exact line and rule), and 19 programs that must stop with Java's exception at Java's line.
 - Whole programs, started by `java` and natively with the same command lines and variables of the environment: the same output and exit code. Bytes that are no UTF-8 become the same characters as in the JDK, tried with 200,000 random pieces.
 - The bindings: calls with every type give what the JVM gives, and eleven wrong calls do not compile. Critical methods get Java arrays, 60,000 times, while the garbage collector moves them.
-- **The tests are tested.** [`mutants.sh`](compiler/src/test/mutants.sh) plants 97 faults in the compiler, in `tjdk`, in the bindings and in the plugin, one at a time, some of them only on Windows or only on Linux. All are noticed now. At first it was 12 of 19, see below, and 25 of the 30 in what the heap brought; the others showed holes in the tests. In the newest part two showed holes, and two showed code that nothing needed, which is gone.
+- **The tests are tested.** [`mutants.sh`](compiler/src/test/mutants.sh) plants 115 faults in the compiler, in `tjdk`, in the bindings and in the plugin, one at a time, some of them only on Windows, only on Linux or only on macOS. All are noticed now. At first it was 12 of 19, see below, and 25 of the 30 in what the heap brought; the others showed holes in the tests. In the newest part two showed holes, and two showed code that nothing needed, which is gone.
 
 ### 6. Other systems
 
@@ -239,7 +239,7 @@ The Linux x64 library, built on Windows from the same class files, gives the sam
  Among the tests is a launcher without a heap that loads the JVM into its own process and runs a Java app there. 
 **macOS** 11 and later can be built for on any system too, without a Mac and without Apple's SDK: the names in C's library are known to the compiler here as well. Every file asks that library for what it needs from the system, also one that calls no C function itself, because macOS promises nothing about the calls of its kernel. ARM64 Macs run only signed files, so the linker signs them, without saying who made them. A program that people download with a browser needs a signature of yours and Apple's check on top, like any other. Files for ARM64 are larger, because their parts begin on pages of 16 KB: the calculator of the [examples](examples) is 67 KB there and 37 KB on x64.
 
-**On machines that are not ours:** [a workflow](.github/workflows/machines.yml) runs all tests, the random programs included, on four machines of GitHub's: Windows and Linux, each on x64 and on a real ARM64 processor. They passed on all four the first time, and the examples were built there with the Maven plugin. Each machine also builds one library and one program for all four targets, and the files have to be the same on every machine, byte for byte. They were. How fast the code is on ARM64 has not been measured.
+**On machines that are not ours:** [a workflow](.github/workflows/machines.yml) runs all tests, the random programs included, on six machines of GitHub's: Windows, Linux and macOS, each on x64 and on a real ARM64 processor. They pass on all six, and the examples are built there with the Maven plugin. Each machine also builds one library and one program for all six targets, and the files have to be the same on every machine, byte for byte. They are. That comparison has found what no other test did: on Windows the linker wrote the path of the build into every program for ARM64 Macs. How fast the code is on ARM64 has not been measured.
 
 ## C, Rust and this, side by side
 
@@ -335,7 +335,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 3. **Write LLVM's text.** Locals, stack entries and objects all lie on the stack; LLVM's first pass turns them into registers, so no data-flow analysis is needed here.
 4. **LLVM**, loaded into the same JVM through FFM (bindings by jextract), optimises and writes the object file. **lld** links it.
 
-The compiler is about 3,300 lines of Java, `tjdk` another 1,500. The runtime, 450 lines, is Java too, compiled by the compiler itself and linked only when needed: the heap, the message of an exception, `%` on floats, the command line, and the memory functions that LLVM calls on its own.
+The compiler is about 3,400 lines of Java, `tjdk` another 1,500. The runtime, 450 lines, is Java too, compiled by the compiler itself and linked only when needed: the heap, the message of an exception, `%` on floats, the command line, and the memory functions that LLVM calls on its own.
 
 ## Licence
 

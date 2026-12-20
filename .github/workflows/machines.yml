@@ -1,7 +1,8 @@
 # Purpose: j2llvm on machines that are not the author's: Windows, Linux and macOS, each on x64 and on real ARM64. All tests run there, the examples are built
 #   with the Maven plugin and run, a Linux program is started in an empty container, and all machines have to make the same files, byte for byte.
 # Trigger: by hand, or a push to a branch ci-**; a branch ci-macos** asks the two Macs only. It publishes nothing and keeps nothing but short lists of checksums, for one day.
-# Expected minutes: Linux ARM64 2.2, Linux x64 2.3, Windows ARM64 3.4, Windows x64 3.5, the comparison 0.1 (measured 2026-12-20, run 50604720043).
+# Expected minutes: Linux 2.2 to 3.3, Windows 3.4 to 4.1, macOS ARM64 3.0, macOS x64 4.1 to 6.0, the comparison 0.1 (measured 2026-12-20, runs 50604720043,
+#   50641319638 and 50659281543).
 # see guidelines.ci-actions.md
 name: machines
 on:
@@ -34,6 +35,9 @@ jobs:
           java-version: 25
       - name: All tests
         run: mvn -B -ntp install -Dprograms=20
+      - name: What was wrong, for everybody to read
+        if: failure()
+        run: perl -0ne 'while (/<testcase name="([^"]*)" classname="([^"]*)"[^>]*>\s*<(?:failure|error)(?: message="([^"]{0,700}))?/g) { print "::error::$2.$1: $3\n" }' */target/surefire-reports/TEST-*.xml
       - name: The examples
         run: |
           set -e
