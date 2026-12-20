@@ -103,7 +103,7 @@ rt/SysLinux.java|&& at.getByte() == '='|&& at.getByte() != 0|linux: a variable w
 rt/SysLinux.java|if (name.indexOf('=') >= 0) return null;||linux: a variable with = in its name
 Start.java|c ? "  call void @exit(i32|false ? "  call void @exit(i32|linux: what C still holds back at the end is lost
 Start.java|entry.takes() ? "i32 %n, ptr %all"|entry.takes() ? "i32 1, ptr %all"|linux: the number of arguments for a program without a heap
-Dots.java|if (said >= 0) return said;||the number of arguments before the dots of a C function that nobody knows
+Dots.java|if (said >= 0) return said;||windows: the number of arguments before the dots of a C function that nobody knows
 Dispatch.java|v.t().ll.equals("float") ? "double "|false ? "double "|windows: a float in the place of the dots
 Build.java|if (!part) ir += begin(start);|ir += begin(start);|windows: an object file with the start of a library in it
 Build.java|r.addAll(Support.missing(o));||windows: what an object file asks for that is linked too
