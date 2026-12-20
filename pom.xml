@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd" child.project.url.inherit.append.path="false">
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.j2native</groupId>
     <artifactId>j2llvm-parent</artifactId>
-    <version>0.1-SNAPSHOT</version>
+    <version>0.1</version>
     <packaging>pom</packaging>
     <name>j2llvm-parent</name>
     <description>j2llvm: Java class files to small native libraries and programs, through LLVM loaded in the JVM.</description>
@@ -23,9 +23,10 @@
             <url>https://github.com/j2native</url>
         </developer>
     </developers>
-    <scm>
-        <connection>scm:git:git://github.com/j2native/j2llvm.git</connection>
-        <developerConnection>scm:git:ssh://github.com:j2native/j2llvm.git</developerConnection>
+    <!-- the modules keep these as they are: without the three attributes Maven adds the module's name to each -->
+    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+        <connection>scm:git:https://github.com/j2native/j2llvm.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/j2native/j2llvm.git</developerConnection>
         <url>https://github.com/j2native/j2llvm</url>
     </scm>
 
@@ -78,13 +79,25 @@
 
     <!-- A release: Maven 3 only, never Maven 4, whose central-publishing binding uploads nothing and still says BUILD SUCCESS.
            mvn clean deploy -Dorg.name=j2native                          publishes
-           mvn clean deploy -Dorg.name=j2native -DskipPublishing=true    makes and signs everything, and publishes nothing -->
+           mvn clean deploy -Dorg.name=j2native -DskipPublishing=true    makes and signs everything, and publishes nothing
+         Maven Central gets j2n, j2llvm and j2llvm-maven-plugin, and not this parent: each module's POM is written anew
+         with what it inherits from here, and without the parent (flatten), and the parent stays out of the bundle. -->
     <profiles>
         <profile>
             <id>release</id>
             <activation><property><name>org.name</name></property></activation>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>flatten-maven-plugin</artifactId>
+                        <version>1.10.1</version>
+                        <configuration><flattenMode>ossrh</flattenMode></configuration>
+                        <executions>
+                            <execution><id>flatten</id><phase>process-resources</phase><goals><goal>flatten</goal></goals></execution>
+                            <execution><id>flatten-clean</id><phase>clean</phase><goals><goal>clean</goal></goals></execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>
@@ -118,6 +131,7 @@
                             <publishingServerId>${org.publishing.server.id}</publishingServerId>
                             <autoPublish>true</autoPublish>
                             <waitUntil>published</waitUntil>
+                            <excludeArtifacts><artifact>j2llvm-parent</artifact></excludeArtifacts>
                         </configuration>
                     </plugin>
                 </plugins>

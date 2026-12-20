@@ -37,7 +37,8 @@ jobs:
         run: mvn -B -ntp install -Dprograms=20
       - name: What was wrong, for everybody to read
         if: failure()
-        run: perl -0ne 'while (/<testcase name="([^"]*)" classname="([^"]*)"[^>]*>\s*<(?:failure|error)(?: message="([^"]{0,700}))?/g) { print "::error::$2.$1: $3\n" }' */target/surefire-reports/TEST-*.xml
+        run: |
+          perl -0ne 'while (/<testcase name="([^"]*)" classname="([^"]*)"[^>]*>\s*<(?:failure|error)(?: message="([^"]{0,700}))?/g) { print "::error::$2.$1: $3\n" }' */target/surefire-reports/TEST-*.xml
       - name: The examples
         run: |
           set -e

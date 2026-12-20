@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <parent><groupId>io.github.j2native</groupId><artifactId>j2llvm-parent</artifactId><version>0.1-SNAPSHOT</version></parent>
+    <parent><groupId>io.github.j2native</groupId><artifactId>j2llvm-parent</artifactId><version>0.1</version></parent>
     <artifactId>j2n</artifactId>
     <name>j2n</name>
     <description>The names a program for j2llvm is written with (Address, @Export, @Import, Function), and what they do on the JVM.</description>

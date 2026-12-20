@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1 (not released yet)
+## 0.1 (2026-12-20)
 
 The first version: class files or Java sources to native libraries and programs for Windows, Linux and macOS, on x64 and ARM64, through LLVM 23.1.8 loaded in the JVM.
 
@@ -15,3 +15,4 @@ The first version: class files or Java sources to native libraries and programs 
 - **`@Import(name, module)`** calls functions of any system library without headers or import libraries, also those that take any number of arguments, as `printf` and `open` do.
 - **An object file** instead of a library, for a C compiler to link.
 - **On the JVM** the same classes run without an agent, with the small jar `j2n`.
+- **On Maven Central** as `io.github.j2native:j2n`, `j2llvm` and `j2llvm-maven-plugin`. `j2llvm` also has the compiler with all it needs in one jar, classifier `all`.

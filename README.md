@@ -37,13 +37,11 @@ The library is 2,560 bytes. The loop makes an object on every turn, and the obje
 
 ## Five minutes
 
-You need JDK 25 and Maven, on Windows, Linux or macOS. LLVM comes by itself the first time, 34 MB on Windows, 84 MB on Linux and 125 MB on macOS. Version 0.1 is not on Maven Central yet, so j2llvm is built once:
+You need JDK 25 and Maven, on Windows, Linux or macOS. LLVM comes by itself the first time, 34 MB on Windows, 84 MB on Linux and 125 MB on macOS. j2llvm itself comes from Maven Central:
 
 ```
 git clone https://github.com/j2native/j2llvm
-cd j2llvm
-mvn install -DskipTests
-cd examples/picture
+cd j2llvm/examples/picture
 mvn package
 java -jar target/picture.jar
 ```
@@ -68,7 +66,7 @@ The program also calls `Filters.apply` itself, on the JVM, and compares. That is
 <plugin>
     <groupId>io.github.j2native</groupId>
     <artifactId>j2llvm-maven-plugin</artifactId>
-    <version>0.1-SNAPSHOT</version>
+    <version>0.1</version>
     <executions><execution><goals><goal>build</goal></goals></execution></executions>
 </plugin>
 ```
@@ -154,7 +152,7 @@ With `--heap`, or `--main` for a program with a `main(String[])`, an object is a
 
 Both exes of jr have the same icon, manifest and version text. They were compared in launches with random settings, command lines and sets of installed Javas, 1,280 with a first version of the exe and 1,000 with this one: the same output and exit code every time. jr's own tests for downloads and updates passed as well.
 
-One difference got through the first round and was found a day later: a windowed app that crashed at its start showed no error window. A C program begins by telling C's library that it has a console, and a program from this compiler did not. Now it does when it uses that library on Windows, and the window is there. Signing and jr on Linux have been compared since then too, there also for ARM64 under emulation. Not tried: Windows on ARM64, macOS, and installed apps.
+One difference got through the first round and was found a day later: a windowed app that crashed at its start showed no error window. A C program begins by telling C's library that it has a console, and a program from this compiler did not. Now it does when it uses that library on Windows, and the window is there. A second one showed on GitHub's machines: on Windows Server 2022 the exe ended in 45 of 50 starts. Java, started inside jr's process, asked C's library to set the mode of a standard file, number 0, 1 or 2, that jr had already closed when it gave up its console. C's own start-up code makes such a call give back an error instead, so the shipped exe went on. Now a program from this compiler does the same (see [Details](#details)), and it no longer ended once in 50 starts. Since then jr, with that mistake also mended in its own source, has been compared with the shipped exe on Windows Server 2022 and 2025, on Windows on ARM64 (275,968 bytes there) and on Linux on x64 and ARM64: message windows, consoles, refused options, signing and jr's own tests gave the same results. Of 1,000 random launches on each Linux machine, five differed, and in those the shipped jr crashed on an emoji, a fault of its own. Not tried: macOS and installed apps.
 
 Two things beside the Java source are needed for that exe. jr calls functions of C's library (`fopen`, `fputs`, `time`), so it is linked with the one that is part of Windows, the UCRT, as the shipped exe is. It has to be that one: jr also looks for it by name while it runs, and with the older `msvcrt.dll` there would be two. And one Windows function takes a structure by value, which `@Import` cannot express, so jr has a C macro for it; here it is a C file of three lines, compiled with clang. A program that does not ask for such things needs neither.
 
@@ -277,7 +275,6 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
 - **A C function that takes any number of arguments and is known only by its address.** With an `@Import` such functions work, see [Details](#details).
-- **No release** yet: build it once, as at the top of this page.
 
 ## Use it
 
@@ -297,8 +294,10 @@ A project that is a Java module says `requires j2n;` and needs version 3.14.1 or
 ### On the command line
 
 ```
-java -jar compiler/target/j2llvm-0.1-SNAPSHOT-all.jar src -o my.dll --bindings generated
+java -jar j2llvm-0.1-all.jar src -o my.dll --bindings generated
 ```
+
+`j2llvm-0.1-all.jar` holds the compiler and all it needs. It is on the [releases](https://github.com/j2native/j2llvm/releases) page, and on Maven Central as `io.github.j2native:j2llvm:0.1`, classifier `all`; a build of this repository leaves it in `compiler/target`.
 
 The compiler takes Java sources, a file or a folder, or class files. From a folder it compiles the classes with exported methods and what they use, so the rest of the project may call this very library. With `--watch` it stays, and builds again when a file is saved. For a small library it took a quarter of a second from saving the file to the new library, after the first ten times, on a busy laptop; the first build takes about two seconds.
 

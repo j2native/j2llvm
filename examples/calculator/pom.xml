@@ -8,7 +8,7 @@
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <j2llvm.version>0.1-SNAPSHOT</j2llvm.version>
+        <j2llvm.version>0.1</j2llvm.version>
     </properties>
     <build>
         <plugins>
