@@ -83,8 +83,6 @@ Bindings.java|isPrimitive() ? "JAVA_"|isPrimitive() && !d.equals(ConstantDescs.C
 Sources.java|if (exports(f)) r.add(f)|r.add(f)|javac is given the classes that call the library
 Watch.java|used.get().isEmpty() ¦¦ used.get().contains(f)) return true;|true) return true;|a build for a file that does not belong to the library
 Sources.java|program.add(in.readAllBytes()); taken.add(c);|program.add(in.readAllBytes());|what a library of Java exports is exported once more
-Sources.java|n.startsWith("L") ? List.of(n, n.substring(1)) : List.of(n)|List.of(n)|a class of a library of Java that only a signature mentions
-../../../../../maven-plugin/src/main/java/j2llvm/maven/Settings.java|&& !p.equals(bindingsDirectory.toPath())||plugin: the bindings are taken for the program's own sources
 ../../../../../maven-plugin/src/main/java/j2llvm/maven/Settings.java|(several ? "-" + t.title() : "")|""|plugin: programs for two systems under one name
 ../../../../../maven-plugin/src/main/java/j2llvm/maven/DevMojo.java|places(), () -> used,|places(), () -> Set.of(),|plugin: a build for a file that does not belong to the library
 Stub.java|if (!module.isEmpty())|if (false)|the library that an @Import names

@@ -49,8 +49,8 @@ abstract class Settings extends AbstractMojo {
 		for (var t : targets) try { r.add(Target.of(t)); } catch (IllegalArgumentException e) { throw new MojoExecutionException(e.getMessage()); }
 		return r;
 	}
-	/** The project's own sources. The generated bindings are not among them: they call this library, and are made after it. */
-	List<Path> places() { return (sources != null && !sources.isEmpty() ? sources.stream().map(File::toPath) : project.getCompileSourceRoots().stream().map(Path::of)).filter(p -> Files.isDirectory(p) && !p.equals(bindingsDirectory.toPath())).toList(); }
+
+	List<Path> places() { return (sources != null && !sources.isEmpty() ? sources.stream().map(File::toPath) : project.getCompileSourceRoots().stream().map(Path::of)).filter(Files::isDirectory).toList(); }
 	Path result(Target t, boolean several) {
 		if (!program()) return librariesDirectory.toPath().resolve(t.title()).resolve(Names.library(name, t.system()));
 		return programsDirectory.toPath().resolve(name + (several ? "-" + t.title() : "") + (t.system().equals("windows") ? ".exe" : ""));

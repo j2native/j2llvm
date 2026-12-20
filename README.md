@@ -266,7 +266,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A stack trace:** an exception knows the one line where it was made, and that may be a line of the library. An implicit `NullPointerException` has no message, and a `ClassCastException` a shorter one than on the JVM. Running out of memory ends the program and cannot be caught.
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
-- **Functions of C that take any number of arguments** (`printf`) are not called the way C calls them.
+- **Functions of C that take any number of arguments,** such as `printf`, are called as if they took exactly those named in the `@Import`. Whole numbers arrive, floats do not on Windows.
 - **macOS,** as a system to run on and to build for. ARM64 output has never been run.
 - **No Maven plugin and no release** yet.
 

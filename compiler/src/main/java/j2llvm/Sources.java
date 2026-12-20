@@ -18,14 +18,13 @@ public final class Sources {
 		var sources = places.stream().filter(Sources::is).toList(); var others = places.stream().filter(p -> !is(p)).toList(); var r = classes(others); var used = new TreeSet<Path>();
 		if (!sources.isEmpty()) r.addAll(javac(sources, Stream.concat(others.stream(), classpath.stream()).toList(), main, used)); return new Read(r, used, take(r, classpath));
 	}
-	private static final Pattern MENTIONED = Pattern.compile("[\\w$]+(?:/[\\w$]+)+|[\\w$]+");
-	/** Adds what the program mentions of the libraries on the class path, and what that mentions again. */
+	/** Adds what the program uses of the libraries on the class path, and what that uses again. */
 	private static Set<String> take(List<byte[]> program, List<Path> classpath) throws IOException {
 		var taken = new TreeSet<String>(); if (classpath.isEmpty() || program.isEmpty()) return taken; var urls = new ArrayList<URL>(); for (var p : classpath) urls.add(p.toUri().toURL()); var known = new HashSet<String>(); for (var b : program) known.add(ClassFile.of().parse(b).thisClass().asInternalName());
 		try (var libraries = new URLClassLoader(urls.toArray(URL[]::new), null)) {
 			for (int i = 0; i < program.size(); i++) for (var e : ClassFile.of().parse(program.get(i)).constantPool()) {
-				if (!(e instanceof Utf8Entry u) || u.stringValue().length() > 2000) continue; var m = MENTIONED.matcher(u.stringValue());
-				while (m.find()) { var n = m.group(); for (var c : n.startsWith("L") ? List.of(n, n.substring(1)) : List.of(n)) if (!c.startsWith("java/") && !c.startsWith("j2n/") && !c.startsWith("org/teavm/interop/") && known.add(c)) { var at = libraries.findResource(c + ".class"); if (at != null) try (var in = at.openStream()) { program.add(in.readAllBytes()); taken.add(c); } } }
+				if (!(e instanceof ClassEntry k)) continue; var c = k.asInternalName(); if (c.startsWith("[") || c.startsWith("java/") || c.startsWith("j2n/") || c.startsWith("org/teavm/interop/") || !known.add(c)) continue;
+				var at = libraries.findResource(c + ".class"); if (at != null) try (var in = at.openStream()) { program.add(in.readAllBytes()); taken.add(c); }
 			}
 		}
 		return taken;
