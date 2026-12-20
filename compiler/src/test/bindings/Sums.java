@@ -14,5 +14,7 @@ class Sums {
 	@Export(name = "library") static long library(long LIBRARY) { return LIBRARY * 2; }
 	@Export(name = "put") static void put(Address to, int v) { to.putInt(v); }
 	@Export(name = "after") static Address after(Address p, long n) { return p.add(n); }
+	@Export(name = "sum", critical = true) static long sum(Address p, int n) { long r = 0; for (int i = 0; i < n; i++) r += p.add(i * 4L).getInt(); return r; }
+	@Export(name = "double_all", critical = true) static void doubled(Address p, int n) { for (int i = 0; i < n; i++) p.add(i * 4L).putInt(p.add(i * 4L).getInt() * 2); }
 	static class Inner { @Export(name = "inner") static int nothing() { return 42; } }
 }

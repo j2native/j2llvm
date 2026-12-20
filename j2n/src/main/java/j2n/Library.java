@@ -27,6 +27,8 @@ public final class Library {
 	public static String mark(String mark) { return "j2n_made_with_" + mark; }
 
 	public MethodHandle function(String name, FunctionDescriptor d) { return Linker.nativeLinker().downcallHandle(functions.findOrThrow(name), d); }
+	/** A function exported as critical: it takes Java arrays too, and the garbage collector waits for it. */
+	public MethodHandle critical(String name, FunctionDescriptor d) { return Linker.nativeLinker().downcallHandle(functions.findOrThrow(name), d, Linker.Option.critical(true)); }
 	/** What came out of a call, as something that need not be declared. */
 	public static RuntimeException failed(Throwable t) { if (t instanceof Error e) throw e; return t instanceof RuntimeException r ? r : new IllegalStateException(t); }
 	@Override public String toString() { return file.toString(); }

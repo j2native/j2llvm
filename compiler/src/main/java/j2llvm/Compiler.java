@@ -24,6 +24,7 @@ public final class Compiler {
 	final Map<String, Method> reached = new LinkedHashMap<>();
 	private final List<Method> order = new ArrayList<>();
 	private final Map<String, Caller> callers = new HashMap<>();
+	final Map<String, Set<String>> calls = new HashMap<>(); final Map<String, String> through = new TreeMap<>();          // who calls whom; and who calls a function by its address, with the place
 	private final Map<String, String> declares = new TreeMap<>(); final Map<String, String> modules = new TreeMap<>();          // modules: the C functions, and the library each @Import names
 	final List<Refusal> refusals = new ArrayList<>();
 	private final Map<String, Object[]> enums = new HashMap<>();
@@ -52,7 +53,7 @@ public final class Compiler {
 		refuse(); var out = new StringBuilder(); long before;
 		do { if (w.heap) settle(); before = known(); pass(out); } while (before != known());
 		if (w.heap) { w.order(); pass(out); }
-		refuse(); out.append(doors.text(inner ? "hidden " : target.windows() ? "dllexport " : ""));
+		doors.critical(); refuse(); out.append(doors.text(inner ? "hidden " : target.windows() ? "dllexport " : ""));
 
 		var ir = new StringBuilder("target triple = \"" + target.triple + "\"\n\n"); declares.values().forEach(d -> ir.append(d).append('\n')); ir.append('\n');
 		data.globals.forEach((n, v) -> ir.append(n).append(" = ").append(v).append(", align 8\n"));
@@ -102,7 +103,7 @@ public final class Compiler {
 		catch (RuntimeException e) { throw new IllegalStateException("j2llvm itself failed in " + m.key() + " at " + locate(m, f == null ? 0 : f.line), e); }
 	}
 	/** The place in the programmer's own code: when library code is at fault, the call that led there. */
-	private String locate(Method m, int line) {
+	String locate(Method m, int line) {
 		var at = where(m, line); if (w.user.contains(m.owner())) return at;
 		var by = callers.get(m.key()); return by == null || by.by() == null ? at : locate(by.by(), by.line()) + " (in " + World.dotted(m.owner()) + "." + m.name() + ")";
 	}
@@ -110,7 +111,7 @@ public final class Compiler {
 
 	/** Puts a method on the list of those to compile. */
 	void need(Method m, Emit by) {
-		var need = needing.get(m.key()); if (need != null) throw new Refusal(need);
+		var need = needing.get(m.key()); if (need != null) throw new Refusal(need); if (by != null) calls.computeIfAbsent(by.m.key(), _ -> new HashSet<>()).add(m.key());
 		if (reached.containsKey(m.key())) return; var no = banned(m); if (no != null) throw no;
 		if (!w.heap) data.statics.ready(m.owner(), World.dotted(m.owner()));
 		reached.put(m.key(), m);

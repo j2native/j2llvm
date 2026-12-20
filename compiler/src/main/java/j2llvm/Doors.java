@@ -60,6 +60,14 @@ final class Doors {
 		}
 		return r;
 	}
+	/** An address may be that of a Java method, and whoever calls back into Java from a critical call ends the JVM. So nothing that a critical method reaches may call one. */
+	void critical() {
+		exports.forEach((name, m) -> {
+			if (!m.critical()) return; var seen = new TreeSet<>(Set.of(m.key())); var next = new ArrayDeque<>(seen);
+			while (!next.isEmpty()) for (var k : c.calls.getOrDefault(next.remove(), Set.of())) if (seen.add(k)) next.add(k);
+			for (var k : seen) if (c.through.containsKey(k)) { var x = new Refusal(Rule.CRITICAL, name); x.where = c.through.get(k); c.refusals.add(x); }
+		});
+	}
 	/** The function C calls: it widens and narrows Java's small numbers as C passes them. */
 	private String export(String name, Method m, String how) {
 		var sig = new StringJoiner(", ");

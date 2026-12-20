@@ -80,7 +80,7 @@ abstract class Calls extends HeapCalls {
 		var types = Stream.concat(d.parameterList().stream(), Stream.of(d.returnType()));
 		types.filter(t -> !t.isPrimitive() && w.kind(World.name(t)) != Kind.POINTER).findFirst().ifPresent(t -> { throw new Refusal(Rule.FUNCTION, what, "it has the type " + t.displayName()); });
 		var args = new String[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) { var v = pop(); args[k] = v.t().ll + " " + v.v(); }
-		var f = num(); need(let("icmp ne ptr " + f + ", null"), "java.lang.NullPointerException: " + what);
+		c.through.put(m.key(), c.locate(m, line)); var f = num(); need(let("icmp ne ptr " + f + ", null"), "java.lang.NullPointerException: " + what);
 		var r = c.layout.of(d.returnType(), ""); var call = "call " + (r == null ? "void" : r.ll) + " " + f + "(" + String.join(", ", args) + ")";
 		if (r == null) ln(call); else { push(r, let(call)); narrowed(d.returnType()); }
 	}

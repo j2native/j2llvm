@@ -78,6 +78,9 @@ ImportLibrary.java|putInt(at).putInt(at); at +=|putInt(at).putInt(at); at -=|win
 Bindings.java|slot += TypeKind.from(m.desc().parameterType(i)).slotSize();|slot++;|the name of a parameter after a long
 Bindings.java|e.getKey() + e.getValue().desc().descriptorString()|e.getKey()|bindings that were made with other types
 Bindings.java|isPrimitive() ? "JAVA_"|isPrimitive() && !d.equals(ConstantDescs.CD_char) ? "JAVA_"|a char in the bindings
+Bindings.java|(m.critical() ? "critical" : "function")|"function"|a critical method is called like any other
+Bindings.java|(e.getValue().critical() ? " critical" : "")|""|bindings of a critical method with the library from before
+Doors.java|if (seen.add(k)) next.add(k);|seen.add(k);|a critical method that comes to an address two calls further on
 ../../../../../j2n/src/main/java/j2n/Library.java|if (r.functions.find(mark(mark)).isEmpty())|if (false)|a library that was not made with its bindings
 ../../../../../j2n/src/main/java/j2n/Library.java|if (Files.exists(to) && Arrays.equals(Files.readAllBytes(to), all)) return to; var|if (Files.exists(to)) return to; var|a damaged copy of a library
 Sources.java|if (exports(f)) r.add(f)|r.add(f)|javac is given the classes that call the library

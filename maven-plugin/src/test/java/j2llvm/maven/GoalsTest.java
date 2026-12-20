@@ -28,6 +28,9 @@ class GoalsTest {
 		assertEquals(List.of(folder.resolve("src").toString(), folder.resolve("target/generated").toString()), m.project.getCompileSourceRoots()); assertEquals(1, said.size()); assertTrue(said.getFirst().startsWith("target/classes/native/" + here("demo") + ", "), said.getFirst());
 		m.execute();          // the bindings are a source folder now, and are not taken for the program's own
 	}
+	@Test void critical() throws Exception {
+		var m = goal(new BuildMojo()); write("demo/Kernel.java", KERNEL.replace("\"twice\"", "\"twice\", critical = true")); m.execute(); assertTrue(Files.readString(folder.resolve("target/generated/demo/KernelNative.java")).contains("TWICE = LIBRARY.critical(\"twice\""));
+	}
 	@Test void everySystem() throws Exception {
 		var m = goal(new BuildMojo()); m.targets = List.of("windows-x64", "WINDOWS_ARM64", "linux-x64", " linux-arm64 "); m.bindings = false; m.execute(); for (var f : List.of("windows-x64/demo.dll", "windows-arm64/demo.dll", "linux-x64/libdemo.so", "linux-arm64/libdemo.so")) assertTrue(Files.exists(folder.resolve("target/classes/native").resolve(f)), f);
 		assertEquals(1, m.project.getCompileSourceRoots().size()); assertFalse(Files.exists(folder.resolve("target/generated"))); m.targets = List.of("beos"); assertTrue(assertThrows(MojoExecutionException.class, m::execute).getMessage().contains("there are windows-x64, linux-x64, windows-arm64, linux-arm64"));

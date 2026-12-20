@@ -9,7 +9,7 @@ import j2n.*;
 
 /** The classes through which the JVM calls a library: right calls give the right numbers, wrong ones do not compile, and a library that was made from something else is not used. */
 class BindingsTest {
-	static final String SAID = "23 327670.0 truefalse -128 0 -32768 2 1.5 2199023255552 5 42";          // 1 - 3 + 65535 * 5 - 14 - 33 - 52 + 25.5 + 47.5 + 23
+	static final String SAID = "23 327670.0 truefalse -128 0 -32768 2 1.5 2199023255552 5 42 [1, 4, 6, 4]15 refused wrong 0";          // 1 - 3 + 65535 * 5 - 14 - 33 - 52 + 25.5 + 47.5 + 23
 	static final Path FOLDER = Path.of("target", "bindings").toAbsolutePath(), CLASSES = FOLDER.resolve("classes"), GENERATED = FOLDER.resolve("generated"), LIBRARIES = FOLDER.resolve("resources", Library.folder(Names.system(), Target.host().arm() ? "arm64" : "x64"));
 
 	@BeforeAll static void make() throws IOException {
@@ -49,9 +49,20 @@ class BindingsTest {
 		var other = Files.createDirectories(FOLDER.resolve("other")); var source = Files.readString(Path.of("src/test/bindings/Sums.java")); var classes = Twice.javac(FOLDER.resolve("changed"), Map.of("Sums.java", source.replace("half(float FLOAT)", "half(double FLOAT)").replace("{ return FLOAT / 2; }", "{ return (float) FLOAT / 2; }")));
 		var b = new Build(); b.bindings = other; b.run(List.of(classes), other.resolve(Names.library("sums", Names.system()))); var said = java(other, other, "-Dj2n.path=" + other); assertTrue(said.contains("UnsatisfiedLinkError") && said.contains("were not made together"), said);
 	}
+	/** The library from before a method became critical: its code may do what a critical call must not. */
+	@Test void criticalSinceThen() throws Exception {
+		var other = Files.createDirectories(FOLDER.resolve("before")); var source = Files.readString(Path.of("src/test/bindings/Sums.java")); var classes = Twice.javac(FOLDER.resolve("not-critical"), Map.of("Sums.java", source.replace("name = \"sum\", critical = true", "name = \"sum\"")));
+		var b = new Build(); b.bindings = other; b.run(List.of(classes), other.resolve(Names.library("sums", Names.system()))); var said = java(other, other, "-Dj2n.path=" + other); assertTrue(said.contains("were not made together"), said);
+		var text = Files.readString(other.resolve("made/here/SumsNative.java")); assertTrue(text.contains("LIBRARY.function(\"sum\"") && text.contains("LIBRARY.critical(\"double_all\""), text);
+	}
+	/** Class files that were compiled when the annotation had only a name, as TeaVM's still has. */
+	@Test void onlyAName() throws IOException {
+		var classes = Twice.javac(FOLDER.resolve("old"), Map.of("Export.java", "package org.teavm.interop; import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface Export { String name(); }", "Old.java", "package old; class Old { @org.teavm.interop.Export(name = \"twice\") static int twice(int n) { return n * 2; } }"));
+		var place = FOLDER.resolve("old-generated"); var b = new Build(); b.bindings = place; b.run(List.of(classes), FOLDER.resolve("old").resolve(Names.library("old", Names.system()))); assertTrue(Files.readString(place.resolve("old/OldNative.java")).contains("LIBRARY.function(\"twice\""));
+	}
 	/** The methods read as in the source. */
 	@Test void parameters() throws IOException {
-		var s = Files.readString(GENERATED.resolve("made/here/SumsNative.java")); for (var l : List.of("public static double all(boolean a, byte b, char c, short d, int e, long f, float g, double h, MemorySegment i) {", "public static MemorySegment after(MemorySegment p, long n) {", "public static float half(float p0) {", "public static long library(long LIBRARY) {", "public static void put(MemorySegment to, int v) {", "/** {@code put}, Sums.java:" + (lineOf("\"put\"")) + " */")) assertTrue(s.contains(l), l);
+		var s = Files.readString(GENERATED.resolve("made/here/SumsNative.java")); for (var l : List.of("public static double all(boolean a, byte b, char c, short d, int e, long f, float g, double h, MemorySegment i) {", "public static MemorySegment after(MemorySegment p, long n) {", "public static float half(float p0) {", "public static long library(long LIBRARY) {", "public static void put(MemorySegment to, int v) {", "/** {@code put}, Sums.java:" + (lineOf("\"put\"")) + " */", "/** {@code sum}, Sums.java:" + (lineOf("\"sum\"")) + ". A critical call: Java arrays may be passed", "DOUBLE_ALL = LIBRARY.critical(\"double_all\"", " PUT = LIBRARY.function(\"put\"")) assertTrue(s.contains(l), l);
 	}
 	private static int lineOf(String text) throws IOException { var all = Files.readAllLines(Path.of("src/test/bindings/Sums.java")); for (int i = 0; i < all.size(); i++) if (all.get(i).contains(text)) return i + 1; return 0; }
 	@Test void names() { for (var p : List.of("shapes.dll shapes", "a/libshapes.so shapes", "lib.so lib", "libx.so.3 x", "plain plain")) assertEquals(p.split(" ")[1], Bindings.name(Path.of(p.split(" ")[0]))); }

@@ -6,8 +6,11 @@ import java.lang.classfile.Attributes;
 
 /** The Java side of a library: for every class with exported methods one more class, whose methods call the compiled ones. They have the same names and types, so a wrong call does not compile. */
 final class Bindings {
-	/** Stands for the exported functions and their types: the library has a name made of it, and the bindings look for that name. */
-	static String mark(Map<String, Method> exports) { return Toolchain.sha(exports.entrySet().stream().map(e -> e.getKey() + e.getValue().desc().descriptorString()).sorted().collect(Collectors.joining("\n")).getBytes(StandardCharsets.UTF_8)).substring(0, 16); }
+	/**
+	 * Stands for the exported functions, their types and which of them are critical: the library has a name made of it, and the bindings look for that name.
+	 * The machine code of a critical function is no other, but a library from before the word was there may still call back into Java, which a critical call must not.
+	 */
+	static String mark(Map<String, Method> exports) { return Toolchain.sha(exports.entrySet().stream().map(e -> e.getKey() + e.getValue().desc().descriptorString() + (e.getValue().critical() ? " critical" : "")).sorted().collect(Collectors.joining("\n")).getBytes(StandardCharsets.UTF_8)).substring(0, 16); }
 
 	/** What a library is called, from its file: shapes for shapes.dll and libshapes.so. */
 	static String name(Path library) { var n = library.getFileName().toString(); var dot = n.indexOf('.', 1); n = dot < 0 ? n : n.substring(0, dot); return n.startsWith("lib") && n.length() > 3 ? n.substring(3) : n; }
@@ -33,9 +36,9 @@ final class Bindings {
 		var d = m.desc(); var none = d.returnType().equals(ConstantDescs.CD_void); var layouts = d.parameterList().stream().map(Bindings::layout).collect(Collectors.joining(", "));
 		var constant = export.replaceAll("\\W", "_").toUpperCase(Locale.ROOT); if (!SourceVersion.isName(constant)) constant = "F_" + constant; while (!constants.add(constant)) constant += "_";
 		var names = names(m, constant); var params = IntStream.range(0, names.size()).mapToObj(i -> java(d.parameterType(i)) + " " + names.get(i)).collect(Collectors.joining(", "));
-		s.add("").add("\tprivate static final MethodHandle " + constant + " = LIBRARY.function(\"" + export + "\", " + (none ? "FunctionDescriptor.ofVoid(" + layouts : "FunctionDescriptor.of(" + layout(d.returnType()) + (layouts.isEmpty() ? "" : ", " + layouts)) + "));");
+		s.add("").add("\tprivate static final MethodHandle " + constant + " = LIBRARY." + (m.critical() ? "critical" : "function") + "(\"" + export + "\", " + (none ? "FunctionDescriptor.ofVoid(" + layouts : "FunctionDescriptor.of(" + layout(d.returnType()) + (layouts.isEmpty() ? "" : ", " + layouts)) + "));");
 		var line = m.model().code().stream().flatMap(b -> b.elementStream()).filter(LineNumber.class::isInstance).mapToInt(e -> ((LineNumber) e).line()).findFirst().orElse(0);
-		s.add("\t/** {@code " + m.name() + "}, " + w.source(m.owner()) + ":" + line + " */").add("\tpublic static " + java(d.returnType()) + " " + m.name() + "(" + params + ") {");
+		s.add("\t/** {@code " + m.name() + "}, " + w.source(m.owner()) + ":" + line + (m.critical() ? ". A critical call: Java arrays may be passed, as MemorySegment.ofArray, and the garbage collector waits for it" : "") + " */").add("\tpublic static " + java(d.returnType()) + " " + m.name() + "(" + params + ") {");
 		s.add("\t\ttry { " + (none ? "" : "return (" + java(d.returnType()) + ") ") + constant + ".invokeExact(" + String.join(", ", names) + "); } catch (Throwable t) { throw j2n.Library.failed(t); }").add("\t}");
 	}
 	/** The names of the parameters, as far as the class file has them. */

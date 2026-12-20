@@ -21,9 +21,12 @@ final class Method {
 
 	/** The name given by an annotation such as @Export(name = "x"), or null. */
 	String named(String annotation) { return named(annotation, "name"); }
-	String named(String annotation, String key) {
+	String named(String annotation, String key) { return said(annotation, key) instanceof AnnotationValue.OfString s ? s.stringValue() : null; }
+	/** Whether it is marked @Export(critical = true). A class file that does not mention it, as one with TeaVM's annotation, says no. */
+	boolean critical() { return said(Doors.EXPORT, "critical") instanceof AnnotationValue.OfBoolean b && b.booleanValue(); }
+	private AnnotationValue said(String annotation, String key) {
 		return model.findAttribute(Attributes.runtimeVisibleAnnotations()).stream().flatMap(a -> a.annotations().stream())
 			.filter(a -> a.className().equalsString("L" + annotation + ";")).flatMap(a -> a.elements().stream())
-			.filter(e -> e.name().equalsString(key)).map(e -> ((AnnotationValue.OfString) e.value()).stringValue()).findFirst().orElse(null);
+			.filter(e -> e.name().equalsString(key)).map(AnnotationElement::value).findFirst().orElse(null);
 	}
 }
