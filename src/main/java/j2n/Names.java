@@ -7,6 +7,15 @@ public final class Names {
 	/** Classes written with the names of TeaVM's interop library, read as if they had been written with j2n's. The same array when there are none. */
 	public static byte[] ours(byte[] file) { return renamed(file, s -> s.replace("org/teavm/interop/", "j2n/")); }
 
+	/** The file that holds a library: a name with a dot in it is one already. C's own parts have other names on Linux than any rule would give them. */
+	public static String library(String module, String system) {
+		if (module.contains(".")) return module; if (system.equals("windows")) return module + ".dll"; if (system.equals("macos")) return "lib" + module + ".dylib";
+		return "lib" + module + switch (module) { case "c", "m" -> ".so.6"; case "dl" -> ".so.2"; case "pthread" -> ".so.0"; case "rt", "util" -> ".so.1"; default -> ".so"; };
+	}
+
+	/** The system this runs on: windows, linux or macos. */
+	public static String system() { var os = System.getProperty("os.name"); return os.startsWith("Windows") ? "windows" : os.startsWith("Mac") ? "macos" : "linux"; }
+
 	public static byte[] renamed(byte[] file, UnaryOperator<String> name) {
 		var in = ByteBuffer.wrap(file); var out = new ByteArrayOutputStream(file.length); var to = new DataOutputStream(out); var changed = false;
 		try {

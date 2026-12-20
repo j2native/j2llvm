@@ -6,6 +6,15 @@ import j2n.Address;
 public final class Here {
 	/** Eight bytes on the stack of the calling method. */
 	static native Address eight();
+	static native Address sixteen();
+	/** A call to the kernel of Linux: its number, then up to six numbers. A result between -4095 and -1 is an error. */
+	static native long kernel(int number, long a, long b, long c, long d, long e, long f);
+	/** Whether the processor is an ARM64, and whether this is a library: both known while compiling. */
+	static native boolean arm();
+	static native boolean library();
+	/** On Linux: the stack as the program found it, and the end of the program, which C may want to hear of. */
+	static native Address stack();
+	static native void leave(int code);
 	/** Ends the program at this instruction. */
 	static native void trap();
 	/** Says that nothing comes back to this place. */

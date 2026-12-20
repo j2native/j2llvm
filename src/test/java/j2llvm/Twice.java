@@ -33,7 +33,7 @@ final class Twice implements AutoCloseable {
 		var classes = Files.createDirectories(folder.resolve("classes")); var files = new ArrayList<Path>();
 		for (var s : sources.entrySet()) { var f = folder.resolve(s.getKey()); Files.writeString(f, s.getValue()); files.add(f); }
 		var javac = ToolProvider.getSystemJavaCompiler(); var said = new StringWriter();
-		if (!javac.getTask(said, null, null, List.of("-d", classes.toString(), "-cp", System.getProperty("java.class.path"), "-proc:none", "-nowarn", "-XDsuppressNotes"), null, javac.getStandardFileManager(null, null, null).getJavaFileObjects(files.toArray(Path[]::new))).call()) throw new IllegalStateException(folder + "\n" + said);
+		if (!javac.getTask(said, null, null, List.of("-g", "-d", classes.toString(), "-cp", System.getProperty("java.class.path"), "-proc:none", "-nowarn", "-XDsuppressNotes"), null, javac.getStandardFileManager(null, null, null).getJavaFileObjects(files.toArray(Path[]::new))).call()) throw new IllegalStateException(folder + "\n" + said);
 		return classes;
 	}
 

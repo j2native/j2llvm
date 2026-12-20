@@ -15,7 +15,7 @@ public final class Compiler {
 	final Image image;
 	private final List<String> files = new ArrayList<>();          // the source files that exceptions tell of
 	final Target target;
-	final boolean messages;
+	final boolean messages; boolean library = true;          // and not a program
 	boolean fused;          // the processor multiplies and adds in one step
 	String small = "";          // LLVM's words for: rather small than fast
 	private final boolean inner;          // only for the linker's eyes
@@ -24,7 +24,7 @@ public final class Compiler {
 	final Map<String, Method> reached = new LinkedHashMap<>();
 	private final List<Method> order = new ArrayList<>();
 	private final Map<String, Caller> callers = new HashMap<>();
-	private final Map<String, String> declares = new TreeMap<>();
+	private final Map<String, String> declares = new TreeMap<>(); final Map<String, String> modules = new TreeMap<>();          // modules: the C functions, and the library each @Import names
 	final List<Refusal> refusals = new ArrayList<>();
 	private final Map<String, Object[]> enums = new HashMap<>();
 
@@ -57,8 +57,9 @@ public final class Compiler {
 		var ir = new StringBuilder("target triple = \"" + target.triple + "\"\n\n"); declares.values().forEach(d -> ir.append(d).append('\n')); ir.append('\n');
 		data.globals.forEach((n, v) -> ir.append(n).append(" = ").append(v).append(", align 8\n"));
 		texts.forEach((v, n) -> ir.append(n).append(" = internal unnamed_addr constant ").append(v).append('\n'));
-		return ir.append('\n').append(out).append("attributes #0 = { nounwind uwtable null_pointer_is_valid" + (small.isEmpty() ? "" : " " + small) + (inner ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { nounwind uwtable cold noinline noreturn }\n"
-			+ (w.heap ? "attributes #2 = { nounwind uwtable noinline willreturn allockind(\"alloc,zeroed\") allocsize(0) \"alloc-family\"=\"j2n\" memory(inaccessiblemem: readwrite) }\n!0 = !{!\"branch_weights\", i32 1048575, i32 1}\n" : "")).toString();
+		var table = library || target.windows() ? "nounwind uwtable" : "nounwind";
+		return ir.append('\n').append(out).append("attributes #0 = { " + table + " null_pointer_is_valid" + (small.isEmpty() ? "" : " " + small) + (inner ? " optsize \"no-builtins\"" : "") + " }\nattributes #1 = { " + table + " cold noinline noreturn }\n"
+			+ (w.heap ? "attributes #2 = { " + table + " noinline willreturn allockind(\"alloc,zeroed\") allocsize(0) \"alloc-family\"=\"j2n\" memory(inaccessiblemem: readwrite) }\n!0 = !{!\"branch_weights\", i32 1048575, i32 1}\n" : "")).toString();
 	}
 	private long known() { return flows.version * 1_000_000L + (order.size() + needing.size()) * 1000L + w.made.size(); }
 
@@ -72,7 +73,7 @@ public final class Compiler {
 	}
 	/** Writes every method once, with what is known by now. */
 	private void pass(StringBuilder out) {
-		out.setLength(0); refusals.clear(); data.clear(); image.names.clear(); declares.clear(); texts.clear();
+		out.setLength(0); refusals.clear(); data.clear(); image.names.clear(); declares.clear(); modules.clear(); texts.clear();
 		for (int i = 0; i < order.size(); i++) out.append(translate(order.get(i)));
 		if (w.heap) doors.unheard();
 		if (data.globals.containsKey("@files")) data.globals.put("@files", "internal constant " + Data.text(Stream.concat(Stream.of(new Part("i32", w.id(FILES)), new Part("i32", files.size())), files.stream().map(f -> new Part("ptr", data.text(f.intern())))).toList()));
@@ -137,11 +138,15 @@ public final class Compiler {
 		var all = enums.computeIfAbsent(c, data.statics::constants); for (var e : all) w.make(e.getClass().getName().replace('.', '/')); return all;
 	}
 	void declare(String name, String result, String parameters) { declares.put(name, "declare " + result + " @" + name + "(" + parameters + ")"); }
+	/** Something that another part of the result holds. */
+	void outside(String name, String what) { declares.put(name, "@" + name + " = external hidden " + what); }
 	/** A C function, by the name in its @Import. */
 	String imported(Method m) {
 		var no = banned(m); if (no != null) throw no;
 		var name = m.named(IMPORT);
 		if (name == null || !m.is(AccessFlag.STATIC)) throw new Refusal(Rule.NATIVE, World.dotted(m.owner()) + "." + m.name());
+		if (doors.exports.containsKey(name)) throw new Refusal(Rule.EXPORT, doors.exports.get(name).name(), "the program also calls a C function of the name " + name);
+		modules.merge(name, Objects.requireNonNullElse(m.named(IMPORT, "module"), ""), (a, b) -> { if (!a.isEmpty() && !b.isEmpty() && !a.equals(b)) throw new Refusal(Rule.UNSUPPORTED, "two C functions of the name " + name + ", in " + a + " and in " + b); return a.isEmpty() ? b : a; });
 		var r = layout.of(m.desc().returnType(), "");
 		declares.put(name, "declare " + (target.windows() ? "dllimport " : "") + (r == null ? "void" : r.ll) + " @" + name + "(" + m.desc().parameterList().stream().map(d -> layout.of(d, "").ll).collect(Collectors.joining(", ")) + ")");
 		return "@" + name;

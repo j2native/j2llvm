@@ -21,5 +21,6 @@ final class SysWindows {
 		var s = Here.text(n); Address.moveMemoryBlock(room, Here.address(s).add(8), n * 2); return s;
 	}
 	static String line() { return "\r\n"; }
+	static String[] arguments() { return Args.all(); }
 	static void exit(int code) { ExitProcess(code); }
 }

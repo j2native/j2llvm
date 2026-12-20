@@ -2,6 +2,7 @@
 # Do the tests notice a wrong compiler? Each line below breaks one thing in the sources; the tests must fail for every one.
 # A mutant that survives names a hole in the tests. Run from the project folder, with nothing uncommitted under src/main.
 # ONLY=<regular expression> takes the lines that match it.
+# Lines that begin with "linux:" or "windows:" are only taken there.
 # TESTS=<as for -Dtest> runs only those, PROGRAMS=<number> is how many random programs of each kind (default 6).
 set -u
 mutants=$(cat <<'M'
@@ -67,11 +68,34 @@ rt/Heap.java|if (n < 0) throw new NegativeArraySizeException(String.valueOf(n));
 ../tjdk/java/lang/TLong.java|v < (limit + d) / radix|v < limit / radix|tjdk: a number one too large is read
 ../tjdk/java/lang/TDecimals.java|near == 0 && (s & 1) == 0|near == 0|tjdk: a double half way between two decimals
 ../tjdk/java/lang/TTexts.java|if (limit == 0) while|while|tjdk: split with a limit
+rt/Utf8.java|a == 0xE0 && b < 0xA0|false|bytes from C that are longer than they need to be
+rt/Utf8.java|c >= 0xD800 && c < 0xE000 ? 0xFFFD : c|c|half a character from C
+rt/Utf8.java|0xF00 >> n|0xE00 >> n|a character of two bytes
+rt/SysWindows.java|return Args.all();|var a = Args.all(); if (a.length > 1) a[1] = a[0]; return a;|windows: the arguments of main
+Linking.java|"-z", "defs"|"-z", "undefs"|a misspelt C function in a library for Linux
+Linking.java|Files.move(out, out.resolveSibling(name + System.nanoTime()));||windows: a library that is in use while it is built again
+ImportLibrary.java|putInt(at).putInt(at); at +=|putInt(at).putInt(at); at -=|the second function of a library that is not here
+Bindings.java|slot += TypeKind.from(m.desc().parameterType(i)).slotSize();|slot++;|the name of a parameter after a long
+Bindings.java|e.getKey() + e.getValue().desc().descriptorString()|e.getKey()|bindings that were made with other types
+Bindings.java|isPrimitive() ? "JAVA_"|isPrimitive() && !d.equals(ConstantDescs.CD_char) ? "JAVA_"|a char in the bindings
+../j2n/Library.java|if (r.functions.find(mark(mark)).isEmpty())|if (false)|a library that was not made with its bindings
+../j2n/Library.java|if (Files.exists(to) && Arrays.equals(Files.readAllBytes(to), all)) return to; var|if (Files.exists(to)) return to; var|a damaged copy of a library
+Sources.java|if (exports(f)) r.add(f)|r.add(f)|javac is given the classes that call the library
+Watch.java|b.used.isEmpty() ¦¦ b.used.contains(f)) return true;|true) return true;|a build for a file that does not belong to the library
+Watch.java|if (again.equals(now)) break;|break;|a file that is still being written
+Stub.java|if (!module.isEmpty())|if (false)|the library that an @Import names
+Doors.java|m.desc().parameterCount() > 0 && !takes|false|a program that starts at a method with parameters
+rt/SysLinux.java|p.add(16 + i|p.add(8 + i|linux: the program's name counts as an argument
+rt/SysLinux.java|&& at.getByte() == '='|&& at.getByte() != 0|linux: a variable whose name only begins the same
+rt/SysLinux.java|if (name.indexOf('=') >= 0) return null;||linux: a variable with = in its name
+Start.java|c ? "  call void @exit(i32|false ? "  call void @exit(i32|linux: what C still holds back at the end is lost
+Start.java|entry.takes() ? "i32 %n, ptr %all"|entry.takes() ? "i32 1, ptr %all"|linux: the number of arguments for a program without a heap
 M
 )
-cp -r src/main target/main-before; survived=0
+mkdir -p target; rm -rf target/main-before; cp -r src/main target/main-before; survived=0
 while IFS='|' read -r file from to what; do
 	[[ "$file|$what" =~ ${ONLY:-.} ]] || continue
+	[[ "$what" == linux:* && "$(uname)" != Linux || "$what" == windows:* && "$(uname)" == Linux ]] && continue
 	from=${from//¦/|}; to=${to//¦/|}          # ¦ stands for | in the code
 	f="src/main/java/j2llvm/$file"
 	FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$f"

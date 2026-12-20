@@ -31,16 +31,18 @@ final class Support {
 		var s = new StringBuilder(); for (int i = at; i < b.limit() && b.get(i) != 0; i++) s.append((char) b.get(i)); return s.toString();
 	}
 
-	/** The program text of these functions, or null when none of them is ours. */
-	static String text(Set<String> missing, Target target) {
+	/** Whether anything is asked of somebody else: on Linux a C function. */
+	static boolean outside(Set<String> missing) { return missing.stream().anyMatch(n -> !MEMORY.contains(n) && !n.startsWith("j2n_") && !n.equals("_GLOBAL_OFFSET_TABLE_")); }
+	/** The program text of these functions and of the start, or null when there is none. */
+	static String text(Set<String> missing, Target target, String start) {
 		var wanted = new TreeSet<>(missing);
 		wanted.retainAll(MEMORY);
 		var probe = missing.contains(PROBE) || missing.contains("__chkstk");
-		if (wanted.isEmpty() && !probe) return null;
+		if (wanted.isEmpty() && !probe && start.isEmpty()) return null;
 		var ir = new StringBuilder();
 		if (!wanted.isEmpty()) ir.append(new Compiler(List.of(own("Memory")), target, false, false, wanted).compile()); else ir.append("target triple = \"").append(target.triple).append("\"\n");
 		if (probe) for (var l : target.arm() ? ARM64 : X64) ir.append("module asm \"").append(l).append("\"\n");
-		return ir.toString();
+		return ir.append(start).toString();
 	}
 	private static byte[] own(String c) {
 		try (var in = Support.class.getResourceAsStream("rt/" + c + ".class")) { return in.readAllBytes(); } catch (IOException e) { throw new UncheckedIOException(e); }

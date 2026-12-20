@@ -1,0 +1,87 @@
+package j2llvm;
+
+import module java.base;
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.*;
+import j2n.Address;
+
+/** Whole programs: the same class started by java and as a native program, with the same command line and environment. */
+class StartedTest {
+	record Said(int code, String out) { }
+	static Said run(Map<String, String> more, List<String> command) throws Exception {
+		var b = new ProcessBuilder(command); b.environment().putAll(more); var error = b.redirectError(ProcessBuilder.Redirect.DISCARD).start(); var out = new String(error.getInputStream().readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n"); return new Said(error.waitFor(), out);
+	}
+	static Path program(String name, Path source, Path... libraries) throws Exception {
+		var classes = Twice.javac(Path.of("target", "started-" + name.toLowerCase()).toAbsolutePath(), Map.of(name + ".java", Files.readString(source))); var exe = classes.resolveSibling(name.toLowerCase() + ".exe");
+		var b = new Build(); b.heap = true; b.main = name; b.level = "z"; b.libraries = List.of(libraries); b.run(List.of(classes), exe); return exe;
+	}
+
+	@Test void same() throws Exception {
+		var exe = program("Started", Path.of("src/test/started/Started.java")); var java = ProcessHandle.current().info().command().orElseThrow(); var r = new Random(11); var bad = new ArrayList<String>(); var code = Charset.forName(System.getProperty("sun.jnu.encoding")).newEncoder();
+		var more = Map.of("J2N_PLAIN", "a value", "J2N_PLAIN2", "x=y=z", "J2N_EMPTY", "", "J2N_\u00c4\u4e2d\ud83d\ude00", "\u00e9 \ud83d\ude00 \u4e2d");
+		var lines = new ArrayList<List<String>>(List.of(List.of(), List.of("exit", "0"), List.of("exit", "3"), List.of("exit", "200"), List.of("fail"), List.of("", "a b", "\u00e9\u4e2d", "\ud83d\ude00", "tab\there", "'single'", "a\\b\\", "--x=y", "%PATH%", "$HOME")));
+		for (int i = 0; i < 12; i++) lines.add(IntStream.range(0, r.nextInt(12)).mapToObj(_ -> r.ints(r.nextInt(6), 0, 9).mapToObj(k -> List.of("a", " ", "\\", "\t", "\u00fc", "\u20ac", "\ud83d\ude80", "z", "'").get(k)).collect(Collectors.joining())).toList());
+		for (var args : lines) {
+			var theirs = new ArrayList<>(List.of(java, "-XX:TieredStopAtLevel=1", "-cp", exe.resolveSibling("classes").toString(), "Started")); theirs.addAll(args); var mine = new ArrayList<>(List.of(exe.toString())); mine.addAll(args);
+			var told = new Said(args.isEmpty() ? 0 : args.getFirst().equals("exit") ? Integer.parseInt(args.get(1)) : args.getFirst().equals("fail") ? 1 : 0, args.size() + "\n" + Stream.concat(args.stream(), Stream.of("a value", "", "\u00e9 \ud83d\ude00 \u4e2d", null, "x=y=z", null, null, null)).map(StartedTest::shown).collect(Collectors.joining()));
+			var b = run(more, mine); if (!told.equals(b)) bad.add(args + ": wanted " + told + ", native says " + b); if (!args.stream().allMatch(code::canEncode)) continue;          // the JVM on Windows loses what its code page has no place for
+			var a = run(more, theirs); if (!a.equals(b)) bad.add(args + ": the JVM says " + a + ", native says " + b);
+		}
+		assertTrue(bad.isEmpty(), () -> String.join("\n", bad));
+	}
+
+	private static String shown(String s) { return (s == null ? "null" : s.chars().mapToObj(c -> Integer.toHexString(c) + " ").collect(Collectors.joining())) + "\n"; }
+
+	/** Bytes that are no text at all, as C may hand them over. */
+	@Test void bytes() throws Throwable {
+		var l = MethodHandles.privateLookupIn(Class.forName("j2llvm.rt.Utf8"), MethodHandles.lookup()); var at = l.findStatic(l.lookupClass(), "at", MethodType.methodType(long.class, Address.class, int.class)); var put = l.findStatic(l.lookupClass(), "put", MethodType.methodType(int.class, Address.class, int.class)); var r = new Random(5);
+		var some = new int[] { 0x41, 0x7F, 0x80, 0xBF, 0xC0, 0xC1, 0xC2, 0xDF, 0xE0, 0xA0, 0x9F, 0xED, 0xEF, 0xF0, 0x90, 0x8F, 0xF4, 0xF5, 0xFF };
+		try (var arena = Arena.ofConfined()) {
+			var room = arena.allocate(16);
+			for (int k = 0; k < 200_000; k++) {
+				var b = new byte[1 + r.nextInt(8)]; for (int i = 0; i < b.length; i++) b[i] = (byte) (r.nextInt(4) == 0 ? r.nextInt(255) + 1 : some[r.nextInt(some.length)]); room.fill((byte) 0); MemorySegment.copy(b, 0, room, ValueLayout.JAVA_BYTE, 0, b.length);
+				var s = new StringBuilder(); for (int i = 0; i < b.length; ) { var c = (long) at.invokeExact(Address.fromLong(room.address() + i), b.length - i); s.appendCodePoint((int) c); i += (int) (c >> 32); } assertEquals(new String(b, StandardCharsets.UTF_8), s.toString(), () -> HexFormat.of().formatHex(b));
+			}
+			for (int c = 1; c < 0x110000; c++) if (c < 0xD800 || c > 0xDFFF) { var n = (int) put.invokeExact(Address.fromLong(room.address()), c); assertArrayEquals(Character.toString(c).getBytes(StandardCharsets.UTF_8), room.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE)); }
+		}
+	}
+
+	@Test @EnabledOnOs(OS.LINUX) void withC() throws Exception {
+		var exe = program("Talks", Path.of("src/test/imports/linux/Talks.java"));
+		assertEquals(new Said(0, "from Java, one\nnull\nfrom C, 1\nnew\nC calls Java at the end\n"), run(Map.of(), List.of(exe.toString(), "one"))); assertEquals(3, run(Map.of(), List.of(exe.toString(), "one", "two", "three")).code());
+		assertEquals("from Java, one\nnull\nfrom C, 2\nnew\nC calls Java at the end\n", run(Map.of(), List.of(exe.toString(), "one", "two")).out());
+	}
+
+	/** The JVM inside a native program: what it runs sees the same as when java starts it. */
+	@Test @EnabledOnOs(OS.LINUX) void launcher() throws Exception {
+		var app = program("Started", Path.of("src/test/started/Started.java")).resolveSibling("classes"); var classes = Twice.javac(Path.of("target", "launch").toAbsolutePath(), Map.of("Launch.java", Files.readString(Path.of("src/test/imports/linux/Launch.java"))));
+		var exe = classes.resolveSibling("launch"); var b = new Build(); b.entry = "launch"; b.level = "z"; b.run(List.of(classes), exe); var java = Path.of(System.getProperty("java.home"));
+		for (var args : List.of(List.<String>of(), List.of("a b", "c"), List.of("exit", "5"), List.of("fail"))) {
+			var theirs = new ArrayList<>(List.of(java.resolve("bin/java").toString(), "-cp", app.toString(), "Started")); theirs.addAll(args); var mine = new ArrayList<>(List.of(exe.toString(), java.resolve("lib/server/libjvm.so").toString(), app.toString(), "Started")); mine.addAll(args);
+			assertEquals(run(Map.of("J2N_PLAIN", "x"), theirs), run(Map.of("J2N_PLAIN", "x"), mine));
+		}
+		assertEquals(100, run(Map.of(), List.of(exe.toString(), "/none", "a", "b")).code()); assertEquals(102, run(Map.of(), List.of(exe.toString(), java.resolve("lib/server/libjvm.so").toString(), "a", "No.Such")).code());
+	}
+
+	/** A program for Linux, made on any system: alone when it needs nobody, with C's library when it asks for it, and no wrong name goes through. */
+	@Test void linked() throws Exception {
+		for (var t : List.of(Target.LINUX_X64, Target.LINUX_ARM64)) {
+			assertEquals(List.of(), needed(elf(t, "@Export(name = \"go\") static int go() { return 3; }", "go"))); assertEquals(List.of(), needed(elf(t, "@Export(name = \"go\") static int go() { return 3; }", null)));
+			assertEquals(List.of("libc.so.6"), needed(elf(t, "@Import(name = \"getpid\") static native int pid(); @Export(name = \"go\") static int go() { return pid(); }", "go")));
+			assertEquals(List.of("libc.so.6", "libm.so.6", "libsome.so", "other.so.3"), needed(elf(t, "@Import(name = \"getpid\") static native int pid(); @Import(name = \"cbrt\") static native double cbrt(double v); @Import(name = \"f\", module = \"some\") static native int f(); @Import(name = \"g\", module = \"other.so.3\") static native int g(); @Export(name = \"go\") static int go() { return pid() + (int) cbrt(8) + f() + g(); }", null)));
+			for (var entry : new String[] { "go", null }) assertTrue(assertThrows(IOException.class, () -> elf(t, "@Import(name = \"getpidd\") static native int pid(); @Export(name = \"go\") static int go() { return pid(); }", entry)).getMessage().contains("undefined symbol: getpidd"));
+		}
+		assertTrue(assertThrows(IllegalArgumentException.class, () -> elf(Target.LINUX_X64, "@Export(name = \"go\") static int go(int n) { return n; }", "go")).getMessage().contains("it must take nothing"));
+	}
+	private static ByteBuffer elf(Target t, String members, String entry) throws Exception {
+		var classes = Twice.javac(Path.of("target", "linked").toAbsolutePath(), Map.of("P.java", "import j2n.*; class P { " + members + " }")); var b = new Build(); b.target = t; b.entry = entry; var out = classes.resolveSibling("p"); b.run(List.of(classes), out); return ByteBuffer.wrap(Files.readAllBytes(out)).order(ByteOrder.LITTLE_ENDIAN);
+	}
+	/** The libraries an ELF file asks for. */
+	private static List<String> needed(ByteBuffer b) {
+		int at = (int) b.getLong(32), n = b.getShort(56); var r = new TreeSet<String>(); long dynamic = -1, size = 0, names = 0; var loads = new ArrayList<long[]>();
+		for (int i = 0; i < n; i++) { var p = at + i * 56; if (b.getInt(p) == 2) { dynamic = b.getLong(p + 8); size = b.getLong(p + 32); } if (b.getInt(p) == 1) loads.add(new long[] { b.getLong(p + 8), b.getLong(p + 16), b.getLong(p + 32) }); } if (dynamic < 0) return List.of();
+		for (long p = dynamic; p < dynamic + size; p += 16) if (b.getLong((int) p) == 5) { var v = b.getLong((int) p + 8); for (var l : loads) if (v >= l[1] && v < l[1] + l[2]) names = v - l[1] + l[0]; }
+		for (long p = dynamic; p < dynamic + size; p += 16) if (b.getLong((int) p) == 1) { var s = new StringBuilder(); for (int i = (int) (names + b.getLong((int) p + 8)); b.get(i) != 0; i++) s.append((char) b.get(i)); r.add(s.toString()); } return List.copyOf(r);
+	}
+}

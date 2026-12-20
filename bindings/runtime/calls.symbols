@@ -1,0 +1,4 @@
+__NR_write
+__NR_mmap
+__NR_exit_group
+__NR_clock_gettime

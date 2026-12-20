@@ -13,6 +13,8 @@ public final class Sys {
 	/** A clock that only goes forward, and the time since 1970. */
 	public static native long nanos();
 	public static native long millis();
+	/** What main(String[]) is given. */
+	static native String[] arguments();
 	/** A variable of the environment, or null. */
 	public static native String variable(String name);
 	/** What ends a line. */

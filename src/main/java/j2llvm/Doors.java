@@ -8,7 +8,7 @@ final class Doors {
 	final Compiler c;
 	final World w;
 	private final Set<String> inner;          // the only names wanted, or null for all
-	private final Map<String, Method> exports = new LinkedHashMap<>(), callbacks = new LinkedHashMap<>();
+	final Map<String, Method> exports = new LinkedHashMap<>(); private final Map<String, Method> callbacks = new LinkedHashMap<>();
 
 	Doors(Compiler c, Set<String> inner) { this.c = c; w = c.w; this.inner = inner; }
 
@@ -17,12 +17,11 @@ final class Doors {
 		var k = dotted.replace('.', '/'); var full = w.resolve(k, "main([Ljava/lang/String;)V"); var plain = full != null && full.is(AccessFlag.STATIC) ? null : w.resolve(k, "main()V");
 		if (full == null && plain == null || plain != null && !plain.is(AccessFlag.STATIC)) throw new IllegalArgumentException(dotted + " has no static void main(String[])");
 		if (!w.heap) throw new IllegalArgumentException("--main needs --heap");
-		if (!c.target.windows() && plain == null) throw new IllegalArgumentException("main(String[]) is built for Windows only so far; export a method and name it with --entry");
 		var name = "j2n_start"; var self = ClassDesc.of("j2llvm.rt.Start"); var all = ClassDesc.of("java.lang.String").arrayType();
 		w.user.add(w.add(ClassFile.of().build(self, b -> b.withMethod("start", ConstantDescs.MTD_void, ClassFile.ACC_STATIC, x -> x
 			.with(java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute.of(java.lang.classfile.Annotation.of(ClassDesc.ofInternalName(EXPORT), AnnotationElement.ofString("name", name))))
 			.withCode(code -> {
-				if (plain == null) code.invokestatic(ClassDesc.of("j2llvm.rt.Args"), "all", MethodTypeDesc.of(all)).invokestatic(ClassDesc.ofInternalName(k), "main", MethodTypeDesc.of(ConstantDescs.CD_void, all));
+				if (plain == null) code.invokestatic(ClassDesc.of("j2llvm.rt.Sys"), "arguments", MethodTypeDesc.of(all)).invokestatic(ClassDesc.ofInternalName(k), "main", MethodTypeDesc.of(ConstantDescs.CD_void, all));
 				else code.invokestatic(ClassDesc.ofInternalName(k), "main", ConstantDescs.MTD_void);
 				code.iconst_0().invokestatic(ClassDesc.of("j2llvm.rt.Sys"), "exit", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_int)).return_();
 			})))));
@@ -37,6 +36,15 @@ final class Doors {
 	String text(String how) {
 		var r = new StringBuilder(); exports.forEach((name, m) -> r.append(export(name, m, how)));
 		callbacks.forEach((key, m) -> r.append(export(key + "#called", m, "internal "))); return r.toString();
+	}
+
+	/** The method a program starts at: whether it gives an exit code, and whether it takes the command line, as C's main does on Linux. */
+	record Entry(String name, boolean gives, boolean takes) { }
+	Entry entry(String entry) {
+		var m = exports.get(entry); if (m == null) throw new IllegalArgumentException("no method is exported as " + entry); var r = m.desc().returnType();
+		var takes = !c.target.windows() && m.desc().parameterList().equals(List.of(ConstantDescs.CD_int, ClassDesc.ofInternalName(World.ADDRESS)));
+		if (m.desc().parameterCount() > 0 && !takes || !r.equals(ConstantDescs.CD_void) && !r.equals(ConstantDescs.CD_int)) throw new IllegalArgumentException(World.dotted(m.owner()) + "." + m.name() + " cannot start a program: it must take nothing (on Linux also an int and an Address, as C's main does) and give an int or nothing");
+		return new Entry(entry, r.equals(ConstantDescs.CD_int), takes);
 	}
 
 	Map<String, Method> exports() {

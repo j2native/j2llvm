@@ -9,7 +9,12 @@ abstract class Pointers extends Switches {
 	/** The methods of Here: what the runtime cannot say in Java. */
 	void here(String name) {
 		switch (name) {
-			case "eight" -> { var b = fresh(8); ln("store i64 0, ptr " + b); push(c.pointer, b); }
+			case "eight", "sixteen" -> { var n = name.equals("eight") ? 8 : 16; var b = fresh(n); ln("store i" + n * 8 + " 0, ptr " + b); push(c.pointer, b); }
+			case "kernel" -> { var all = new String[7]; for (int k = 6; k >= 0; k--) all[k] = num(); push(Ty.I64, let(Start.kernel(c.target, all))); }
+			case "arm" -> push(Ty.I32, c.target.arm() ? "1" : "0");
+			case "library" -> push(Ty.I32, c.library ? "1" : "0");
+			case "stack" -> { c.outside(Start.STACK, "global ptr"); push(c.pointer, let("load ptr, ptr @" + Start.STACK)); }
+			case "leave" -> { c.declare(Start.EXIT, "hidden void", "i32"); ln("call void @" + Start.EXIT + "(i32 " + num() + ")"); }
 			case "address" -> push(c.pointer, num());
 			case "end" -> { end("unreachable"); mark("U" + tmp++); }
 			case "text" -> { if (!w.heap) throw new Refusal(Rule.STRING, "a new one"); w.make(World.STRING); var n = num(); push(c.layout.ref(World.STRING, Set.of(World.STRING)).fresh(true), call(HEAP, "array(III)Lj2n/Address;", number(w.id(World.STRING)), new Val(Ty.I32, n), number(1)).v()); }

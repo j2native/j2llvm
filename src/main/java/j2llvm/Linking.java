@@ -1,0 +1,39 @@
+package j2llvm;
+
+import module java.base;
+
+/** From object files to a library or a program, with lld. Everything on the way there lies in a folder of its own beside the result, and is gone afterwards. */
+final class Linking implements AutoCloseable {
+	private final Build b; private final Toolchain tools; private final Path out, folder; private final List<String> objects = new ArrayList<>();
+	boolean c;          // on Linux: something is asked of C's library
+
+	Linking(Build b, Toolchain tools, Path out) throws IOException { this.b = b; this.tools = tools; this.out = out.toAbsolutePath(); folder = Files.createTempDirectory(this.out.getParent(), ".j2llvm"); }
+
+	private String file(String name, byte[] content) throws IOException { var f = folder.resolve(name); Files.write(f, content); return f.toString(); }
+	void add(String end, byte[] object) throws IOException { objects.add(file("program" + end, object)); if (b.keep) keep(end, object); }
+	void keep(String end, byte[] content) throws IOException { Files.write(out.resolveSibling(out.getFileName() + end), content); }
+
+	void run(Doors.Entry first, Map<String, String> modules) throws IOException {
+		var made = folder.resolve(out.getFileName()); var t = b.target; var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "gnu", "-m", t.emulation, "-s", "--gc-sections", "-o", made.toString())); if (first == null) all.add("--shared");
+		if (t.windows()) all.addAll(first == null ? List.of("-e", "DllMain", "--no-insert-timestamp") : List.of("-e", first.gives() ? first.name() : Start.BEGIN, "--subsystem", "console", "--no-insert-timestamp"));
+		else all.addAll(first == null ? List.of("-z", "defs") : c ? List.of("-pie", "--dynamic-linker", t.loader()) : List.of("-static"));
+		all.addAll(objects); for (var l : b.libraries) all.add(l.toString());
+		if (t.windows()) windows(all, modules); else if (c) { all.add("--as-needed"); for (var s : Stub.of(t, modules).entrySet()) all.add(file(s.getKey(), s.getValue())); }
+		var p = new ProcessBuilder(all).redirectErrorStream(true).start(); var said = new String(p.getInputStream().readAllBytes()).replace(folder + File.separator, "");
+		try { if (p.waitFor() != 0) throw new IOException("linking failed: " + said); } catch (InterruptedException e) { throw new InterruptedIOException(); }
+		put(made);
+	}
+	/** The libraries that the @Import methods name, and kernel32 always. On Windows itself the real ones tell the linker which functions they have. */
+	private void windows(List<String> all, Map<String, String> modules) throws IOException {
+		var by = new TreeMap<String, List<String>>(); modules.forEach((f, m) -> { if (!m.isEmpty()) by.computeIfAbsent(j2n.Names.library(m, "windows").toLowerCase(Locale.ROOT), _ -> new ArrayList<>()).add(f); }); by.remove("kernel32.dll");
+		for (var m : by.entrySet()) { var real = tools.system(b.target, m.getKey()); all.add(real != null ? real.toString() : file(m.getKey() + ".a", ImportLibrary.of(b.target, m.getKey(), m.getValue()))); }
+		all.add(tools.kernel32(b.target).toString());
+	}
+
+	/** To its place, whole. Windows does not replace a library that some program is using, but lets it be renamed: so a new one can be built while the old one is at work. */
+	private void put(Path made) throws IOException {
+		var name = out.getFileName() + ".old"; try (var all = Files.newDirectoryStream(out.getParent(), f -> f.getFileName().toString().startsWith(name))) { for (var f : all) try { Files.delete(f); } catch (IOException e) { /* still in use */ } }
+		try { Files.move(made, out, StandardCopyOption.REPLACE_EXISTING); } catch (IOException e) { if (!Files.isRegularFile(out)) throw e; Files.move(out, out.resolveSibling(name + System.nanoTime())); Files.move(made, out); }
+	}
+	@Override public void close() throws IOException { try (var all = Files.walk(folder)) { for (var f : all.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(f); } }
+}

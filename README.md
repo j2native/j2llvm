@@ -185,7 +185,9 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 
 ### 6. Other systems
 
-The Linux x64 library, built on Windows from the same class files, gives the same pixels and the same sums under WSL, and stops with the same messages. The compiler runs on Linux too. One library, built there and on Windows for all four targets, came out the same, byte for byte, and the Windows one built on Linux gives the right results on Windows. The random programs of experiment 5 pass on Linux as well. Libraries for ARM64 (Linux and Windows) are built, but have never been run.
+The Linux x64 library, built on Windows from the same class files, gives the same pixels and the same sums under WSL, and stops with the same messages. The compiler runs on Linux too, and all of its tests pass there.
+
+**A program for Linux that calls no C function needs nothing from the system but the kernel:** one file, no C library, no loader, so it runs on any distribution and in an empty container. A program that prints its arguments and two variables of the environment is 7 KB. One that does call C functions is started by C's own start-up code and shares its output with it. Either can be built on Windows, where there is no Linux library to link with: the names of the GNU C library are known to the compiler, and a misspelt one is found while linking. Among the tests is a launcher without a heap that loads the JVM into its own process and runs a Java app there. One library, built there and on Windows for all four targets, came out the same, byte for byte, and the Windows one built on Linux gives the right results on Windows. The random programs of experiment 5 pass on Linux as well. Libraries for ARM64 (Linux and Windows) are built, but have never been run.
 
 ## C, Rust and this, side by side
 
@@ -222,8 +224,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A stack trace:** an exception knows the one line where it was made, and that may be a line of the library. An implicit `NullPointerException` has no message, and a `ClassCastException` a shorter one than on the JVM. Running out of memory ends the program and cannot be caught.
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
-- **`main(String[])`** gets its command line on Windows only so far.
-- **Programs on Linux:** libraries are built for Linux, but a program that calls C functions is not yet, and `main(String[])` and `System.getenv` are for Windows only.
+- **Functions of C that take any number of arguments** (`printf`) are not called the way C calls them.
 - **macOS,** as a system to run on and to build for. ARM64 output has never been run.
 - **No Maven plugin and no release** yet.
 
@@ -234,18 +235,29 @@ Needs JDK 25, on Windows x64 or on Linux. `Address`, `@Export`, `@Import` and `F
 ```
 git clone https://github.com/j2native/j2llvm && cd j2llvm
 mvn package -DskipTests
-javac -cp target/j2llvm-0.1-SNAPSHOT-j2n.jar -d classes My.java
-java -jar target/j2llvm-0.1-SNAPSHOT-all.jar classes -o my.dll
+java -jar target/j2llvm-0.1-SNAPSHOT-all.jar src -o my.dll --bindings generated
 ```
 
-The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`, and checks them against a SHA-256 in the source: on Windows four files, 34 MB, on Linux the whole release, 84 MB (`tar` and `xz` open it).
+The compiler takes Java sources, a file or a folder, or class files. From a folder it compiles the classes with exported methods and what they use, so the rest of the project may call this very library.
+
+**From the JVM** the library is called through the classes that `--bindings` writes. For `Shapes` that is `ShapesNative`, with the same methods and the same types, so a wrong call does not compile:
+
+```java
+long sum = ShapesNative.sum(20_000_000);          // an Address parameter takes a MemorySegment
+```
+
+It needs the small jar `j2n`, and finds the library in the folders of `-Dj2n.path` or on the class path, at `native/windows-x64/my.dll`, also inside a jar. A library that was made from other sources than its bindings is refused when it is loaded.
+
+**While you work** add `--watch`: the compiler stays, and builds again a moment after a file is saved, in about 0.2 seconds for a small library.
+
+The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`, and checks them against a SHA-256 in the source: on Windows six files, 34 MB, on Linux the whole release, 84 MB (`tar` and `xz` open it).
 
 - `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
-- `@Import(name = "x")` calls a C function. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
+- `@Import(name = "x", module = "m")` calls a C function of the library `m`, which needs no header and no import library, also when it is built on another system. Without a module it is one of `kernel32.dll`, or of C's own library on Linux. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
 - A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException. The other way round, `Function.get(MyFn.class, MyClass.class, "method")` is a static Java method as a C function, for C code that calls back.
 - **On the JVM** the same classes run without an agent: `Address` is written on the Foreign Function and Memory API. A program that calls C functions (`@Import`, `Function`) is started with `-Djava.system.class.loader=j2n.Loader`, which gives those methods a body while their classes are loaded. The library of a function is named with `@Import(module = "user32")` or `-Dj2n.libraries=user32;gdi32`.
 - An `Address` is a number, so `a == b` and `a == null` are refused; on the JVM they would ask about a Java object. Compare with `toLong()`. Sources with TeaVM's names keep TeaVM's meaning.
-- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--heap` chooses the heap; `--main` makes a program from a class with a `main`, `--entry` one that starts at an exported method; `--keep` leaves LLVM's text and the assembly beside the result.
+- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--heap` chooses the heap; `--main` makes a program from a class with a `main`, `--entry` one that starts at an exported method (without a heap; on Linux the method may take an `int` and an `Address`, as C's `main` does); `--keep` leaves LLVM's text and the assembly beside the result.
 
 `mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
 

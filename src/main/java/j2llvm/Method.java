@@ -20,9 +20,10 @@ final class Method {
 	boolean is(AccessFlag f) { return model.flags().has(f); }
 
 	/** The name given by an annotation such as @Export(name = "x"), or null. */
-	String named(String annotation) {
+	String named(String annotation) { return named(annotation, "name"); }
+	String named(String annotation, String key) {
 		return model.findAttribute(Attributes.runtimeVisibleAnnotations()).stream().flatMap(a -> a.annotations().stream())
 			.filter(a -> a.className().equalsString("L" + annotation + ";")).flatMap(a -> a.elements().stream())
-			.filter(e -> e.name().equalsString("name")).map(e -> ((AnnotationValue.OfString) e.value()).stringValue()).findFirst().orElse(null);
+			.filter(e -> e.name().equalsString(key)).map(e -> ((AnnotationValue.OfString) e.value()).stringValue()).findFirst().orElse(null);
 	}
 }
