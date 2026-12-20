@@ -293,7 +293,7 @@ A project that is a Java module says `requires j2n;` and needs version 3.14.1 or
 java -jar compiler/target/j2llvm-0.1-SNAPSHOT-all.jar src -o my.dll --bindings generated
 ```
 
-The compiler takes Java sources, a file or a folder, or class files. From a folder it compiles the classes with exported methods and what they use, so the rest of the project may call this very library. With `--watch` it stays, and builds again when a file is saved, in about 0.2 seconds for a small library; the first time takes one to two seconds.
+The compiler takes Java sources, a file or a folder, or class files. From a folder it compiles the classes with exported methods and what they use, so the rest of the project may call this very library. With `--watch` it stays, and builds again when a file is saved. For a small library it took a quarter of a second from saving the file to the new library, after the first ten times, on a busy laptop; the first build takes about two seconds.
 
 ### Calling the library from the JVM
 
