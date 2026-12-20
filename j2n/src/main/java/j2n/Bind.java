@@ -26,8 +26,9 @@ public final class Bind {
 	static MemorySegment target(Function f) { return MemorySegment.ofAddress(f.at); }
 
 	private static MemorySegment find(String name, String module) {
-		for (var lib : module.isEmpty() ? LIBRARIES : List.of(module)) { var f = SymbolLookup.libraryLookup(Names.library(lib, Names.system()), Arena.global()).find(name); if (f.isPresent()) return f.get(); }
-		return SymbolLookup.loaderLookup().find(name).or(() -> C.defaultLookup().find(name)).orElseThrow(() -> new UnsatisfiedLinkError("no C function '" + name + "' in " + (module.isEmpty() ? LIBRARIES : module) + "; name its library with -Dj2n.libraries=<names> or @Import(module = ...)"));
+		var forms = Names.forms(name, Names.system(), System.getProperty("os.arch").equals("aarch64"));
+		for (var lib : module.isEmpty() ? LIBRARIES : List.of(module)) { var in = SymbolLookup.libraryLookup(Names.library(lib, Names.system()), Arena.global()); for (var n : forms) { var f = in.find(n); if (f.isPresent()) return f.get(); } }
+		return SymbolLookup.loaderLookup().find(name).or(() -> forms.stream().flatMap(n -> C.defaultLookup().find(n).stream()).findFirst()).orElseThrow(() -> new UnsatisfiedLinkError("no C function '" + name + "' in " + (module.isEmpty() ? LIBRARIES : module) + "; name its library with -Dj2n.libraries=<names> or @Import(module = ...)"));
 	}
 	private static MethodHandle java(MethodHandle c, MethodType t) {
 		for (int i = 0; i < t.parameterCount(); i++) { var p = t.parameterType(i); if (p == Address.class) c = MethodHandles.filterArguments(c, i, TO_LONG); else if (Function.class.isAssignableFrom(p)) c = MethodHandles.filterArguments(c, i, OF_FUNCTION.asType(MethodType.methodType(long.class, p))); }

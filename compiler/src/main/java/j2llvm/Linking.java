@@ -21,13 +21,24 @@ final class Linking implements AutoCloseable {
 		put(made);
 	}
 	private Path link(String begin, Map<String, String> modules) throws IOException {
-		var made = folder.resolve(out.getFileName()); var t = b.target; var library = begin == null; var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "gnu", "-m", t.emulation, "-s", "--gc-sections", "-o", made.toString())); if (library) all.add("--shared");
+		var made = folder.resolve(out.getFileName()); var t = b.target; var library = begin == null; if (t.mac()) return run(mac(made, begin, modules), made);
+		var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "gnu", "-m", t.emulation, "-s", "--gc-sections", "-o", made.toString())); if (library) all.add("--shared");
 		if (t.windows()) all.addAll(library ? List.of("-e", "DllMain", "--no-insert-timestamp") : List.of("-e", begin, "--subsystem", "console", "--no-insert-timestamp"));
 		else all.addAll(library ? List.of("-z", "defs") : c ? List.of("-pie", "--dynamic-linker", t.loader()) : List.of("-static"));
 		all.addAll(objects); for (var l : b.libraries) all.add(l.toString());
 		if (t.windows()) windows(all, modules); else if (c) { all.addAll(List.of("--start-lib", file("brought.o", b.object(tools, Brought.text(t), false)), "--end-lib", "--as-needed")); for (var s : Stub.of(t, modules).entrySet()) all.add(file(s.getKey(), s.getValue())); }
+		return run(all, made);
+	}
+	private Path run(List<String> all, Path made) throws IOException {
 		var p = new ProcessBuilder(all).redirectErrorStream(true).start(); var said = new String(p.getInputStream().readAllBytes()).replace(folder + File.separator, "");
 		try { if (p.waitFor() != 0) throw new IOException("linking failed: " + said); } catch (InterruptedException e) { throw new InterruptedIOException(); } return made;
+	}
+	/** For macOS, where a file says of every library in which place it is. For one that is named without a folder it is the folder of the program, and then those where macOS looks itself. */
+	private List<String> mac(Path made, String begin, Map<String, String> modules) throws IOException {
+		var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "darwin", "-arch", b.target.emulation, "-platform_version", "macos", Target.MACOS, Target.MACOS, "-dead_strip", "-x", "-o", made.toString()));
+		all.addAll(begin == null ? List.of("-dylib", "-install_name", "@rpath/" + made.getFileName()) : List.of("-e", "_" + begin, "-no_exported_symbols")); all.addAll(objects); for (var l : b.libraries) all.add(l.toString());
+		var libraries = MacLibrary.of(b.target, modules); if (libraries.keySet().stream().anyMatch(l -> l.startsWith("@rpath/"))) for (var f : List.of("@loader_path", "/usr/local/lib", "/usr/lib")) all.addAll(List.of("-rpath", f));
+		var i = 0; for (var l : libraries.values()) all.add(file(i++ + ".tbd", l)); return all;
 	}
 	/** The libraries that the @Import methods name, and kernel32 always. On Windows itself the real ones tell the linker which functions they have. */
 	private void windows(List<String> all, Map<String, String> modules) throws IOException {

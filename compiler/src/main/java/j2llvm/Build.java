@@ -30,8 +30,8 @@ public final class Build {
 		if (bindings != null) { if (start != null) throw new IllegalArgumentException("bindings are for a library, and this is a program"); ir += "@" + Library.mark(Bindings.mark(c.doors.exports)) + " = " + (target.windows() ? "dllexport " : "") + "constant i8 1\n"; }
 		var tools = Toolchain.get(log); var t2 = System.nanoTime(); if (out.toAbsolutePath().getParent() != null) Files.createDirectories(out.toAbsolutePath().getParent());
 		try (var link = new Linking(this, tools, out)) {
-			var code = object(tools, ir, false); link.add(".o", code); var missing = Support.missing(code); link.c = !target.windows() && (Support.outside(missing) || start != null && !libraries.isEmpty());
-			var more = Support.text(missing, target, target.windows() ? "" : Start.text(missing, target, start, link.c)); if (more != null) link.add(".rt.o", object(tools, more, false));
+			var code = object(tools, ir, false); link.add(".o", code); var missing = target.mac() ? Set.<String>of() : Support.missing(code); link.c = target.linux() && (Support.outside(missing) || start != null && !libraries.isEmpty());
+			var more = Support.text(missing, target, !target.linux() ? "" : Start.text(missing, target, start, link.c)); if (more != null) link.add(".rt.o", object(tools, more, false));
 			if (keep) { link.keep(".ll", ir.getBytes(StandardCharsets.UTF_8)); link.keep(".s", object(tools, ir, true)); }
 			var t3 = System.nanoTime(); link.run(start, c.modules); if (bindings != null) Bindings.write(c.w, c.doors.exports, Bindings.name(out), bindings);
 			took = "%d ms: %s%d to LLVM's text, %d in LLVM, %d linking".formatted(ms(t0, System.nanoTime()), used.isEmpty() ? "" : "javac " + ms(t0, t1) + ", ", ms(t1, t2), ms(t2, t3), ms(t3, System.nanoTime()));
@@ -42,9 +42,9 @@ public final class Build {
 	private Compiler compiler(List<byte[]> classes) {
 		var c = new Compiler(classes, target, messages, heap || main != null); c.fused |= cpu != null && !cpu.equals("x86-64") && !cpu.equals("x86-64-v2"); c.small = small(level); c.library = entry == null && main == null; return c;
 	}
-	/** On Windows a library has to have a method that is called when it is loaded, and what a program's first method gives is its exit code. */
+	/** On Windows a library has to have a method that is called when it is loaded. There and on macOS what a program's first method gives is its exit code. */
 	private String begin(Doors.Entry first) {
-		if (!target.windows()) return ""; if (first == null) return "define i32 @DllMain(ptr %module, i32 %why, ptr %reserved) {\n  ret i32 1\n}\n";
-		return first.gives() ? "" : "define i32 @" + Start.BEGIN + "() #0 {\n  call void @\"" + first.name() + "\"()\n  ret i32 0\n}\n";
+		if (target.linux()) return ""; if (first == null) return target.mac() ? "" : "define i32 @DllMain(ptr %module, i32 %why, ptr %reserved) {\n  ret i32 1\n}\n";
+		var line = first.takes() ? "i32 %n, ptr %all" : ""; return first.gives() ? "" : "define i32 @" + Start.BEGIN + "(" + line + ") #0 {\n  call void @\"" + first.name() + "\"(" + line + ")\n  ret i32 0\n}\n";
 	}
 }

@@ -144,13 +144,18 @@ public final class Compiler {
 	/** A C function, by the name in its @Import. */
 	String imported(Method m) {
 		var no = banned(m); if (no != null) throw no;
-		var name = m.named(IMPORT);
+		var name = m.named(IMPORT); var module = Objects.requireNonNullElse(m.named(IMPORT, "module"), "");
 		if (name == null || !m.is(AccessFlag.STATIC)) throw new Refusal(Rule.NATIVE, World.dotted(m.owner()) + "." + m.name());
 		if (doors.exports.containsKey(name)) throw new Refusal(Rule.EXPORT, doors.exports.get(name).name(), "the program also calls a C function of the name " + name);
-		modules.merge(name, Objects.requireNonNullElse(m.named(IMPORT, "module"), ""), (a, b) -> { if (!a.isEmpty() && !b.isEmpty() && !a.equals(b)) throw new Refusal(Rule.UNSUPPORTED, "two C functions of the name " + name + ", in " + a + " and in " + b); return a.isEmpty() ? b : a; });
+		var symbol = target.mac() ? MacLibrary.symbol(target, name, module) : name;
+		modules.merge(symbol, module, (a, b) -> { if (!a.isEmpty() && !b.isEmpty() && !a.equals(b)) throw new Refusal(Rule.UNSUPPORTED, "two C functions of the name " + name + ", in " + a + " and in " + b); return a.isEmpty() ? b : a; });
 		var r = layout.of(m.desc().returnType(), "");
-		declares.put(name, "declare " + (target.windows() ? "dllimport " : "") + (r == null ? "void" : r.ll) + " @" + name + "(" + m.desc().parameterList().stream().map(d -> layout.of(d, "").ll).collect(Collectors.joining(", ")) + ")");
-		return "@" + name;
+		declares.put(symbol, "declare " + (target.windows() ? "dllimport " : "") + (r == null ? "void" : r.ll) + " @" + symbol + "(" + m.desc().parameterList().stream().map(d -> Objects.requireNonNullElse(small(d), layout.of(d, "").ll)).collect(Collectors.joining(", ")) + ")");
+		return "@" + symbol;
+	}
+	/** A small number goes to C as an int, and C looks at its lower bits only: null. Apple's rules for ARM64 want it widened by the caller, and give it no more room on the stack than it needs, so there it goes as what it is. */
+	String small(ClassDesc d) {
+		return !target.mac() || !target.arm() ? null : switch (d.descriptorString()) { case "B" -> "i8 signext"; case "Z" -> "i8 zeroext"; case "S" -> "i16 signext"; case "C" -> "i16 zeroext"; default -> null; };
 	}
 	/** A method of this compiler's own small runtime, which is Java as well and is compiled only when something needs it. */
 	String runtime(String c, String sig, Emit by) { var m = w.resolve("j2llvm/rt/" + c, sig); need(m, by); return m.symbol(); }

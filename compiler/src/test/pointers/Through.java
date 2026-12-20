@@ -5,6 +5,7 @@ class Through {
 	record Both(ByteFn first, ShortFn second) { }
 
 	@Export(name = "all") static long all(Address f, byte a, short b, char c, boolean d, int e, long g, float h, double i, Address j) { return ((AllFn) (Object) f).call(a, b, c, d, e, g, h, i, j); }
+	@Export(name = "more") static long more(Address fn, long a, int b, long c, long d, long e, long f, long g, byte h, short i, char j, boolean k, byte l, int m, short n, long o, byte p) { return ((MoreFn) (Object) fn).call(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p) + p; }
 	@Export(name = "a_byte") static int one(Address f, int v) { return ((ByteFn) (Object) f).call(v); }
 	@Export(name = "a_short") static int two(Address f, int v) { return ((ShortFn) (Object) f).call(v); }
 	@Export(name = "a_char") static int three(Address f, int v) { return ((CharFn) (Object) f).call(v); }

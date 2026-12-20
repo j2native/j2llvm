@@ -47,10 +47,17 @@ class StartedTest {
 		}
 	}
 
-	@Test @EnabledOnOs(OS.LINUX) void withC() throws Exception {
-		var exe = program("Talks", Path.of("src/test/imports/linux/Talks.java"));
-		assertEquals(new Said(0, "from Java, one\nnull\nfrom C, 1\nnew\nC calls Java at the end\n"), run(Map.of(), List.of(exe.toString(), "one"))); assertEquals(3, run(Map.of(), List.of(exe.toString(), "one", "two", "three")).code());
-		assertEquals("from Java, one\nnull\nfrom C, 2\nnew\nC calls Java at the end\n", run(Map.of(), List.of(exe.toString(), "one", "two")).out());
+	/** What C changes in the environment is seen on macOS, where C is asked each time, and not on Linux. */
+	@Test @EnabledOnOs({ OS.LINUX, OS.MAC }) void withC() throws Exception {
+		var exe = program("Talks", Path.of("src/test/imports/linux/Talks.java")); var told = "from Java, one\n" + (Target.host().mac() ? "new" : "null") + "\nfrom C, %d\nnew\nC calls Java at the end\n";
+		assertEquals(new Said(0, told.formatted(1)), run(Map.of(), List.of(exe.toString(), "one"))); assertEquals(3, run(Map.of(), List.of(exe.toString(), "one", "two", "three")).code());
+		assertEquals(told.formatted(2), run(Map.of(), List.of(exe.toString(), "one", "two")).out());
+	}
+	/** The same on both sides, and right: the sizes are those of the file. */
+	@Test @EnabledOnOs(OS.MAC) void forms() throws Exception {
+		var exe = program("Forms", Path.of("src/test/imports/macos/Forms.java")); var folder = Files.createDirectories(exe.resolveSibling("folder")); Files.write(folder.resolve("file"), new byte[12345]); var args = List.of(folder.toString(), "file"); var told = new Said(0, "0:12345 0:12345 0:12345 0:12345\n0 true\n1\n");
+		var mine = new ArrayList<>(List.of(exe.toString())); mine.addAll(args); assertEquals(told, run(Map.of(), mine));
+		var theirs = new ArrayList<>(List.of(ProcessHandle.current().info().command().orElseThrow(), "-Djava.system.class.loader=j2n.Loader", "-Xlog:cds=off", "--enable-native-access=ALL-UNNAMED", "-cp", exe.resolveSibling("classes") + File.pathSeparator + Twice.NAMES, "Forms")); theirs.addAll(args); assertEquals(told, run(Map.of(), theirs));
 	}
 
 	/** What a C compiler would make of "extern char **environ; extern FILE *stdout;" and two functions that use them, each in the way that needs the most of the linker. */
@@ -64,14 +71,14 @@ class StartedTest {
 	}
 
 	/** The JVM inside a native program: what it runs sees the same as when java starts it. */
-	@Test @EnabledOnOs(OS.LINUX) void launcher() throws Exception {
+	@Test @EnabledOnOs({ OS.LINUX, OS.MAC }) void launcher() throws Exception {
 		var app = program("Started", Path.of("src/test/started/Started.java")).resolveSibling("classes"); var classes = Twice.javac(Path.of("target", "launch").toAbsolutePath(), Map.of("Launch.java", Files.readString(Path.of("src/test/imports/linux/Launch.java"))));
-		var exe = classes.resolveSibling("launch"); var b = new Build(); b.entry = "launch"; b.level = "z"; b.run(List.of(classes), exe); var java = Path.of(System.getProperty("java.home"));
+		var exe = classes.resolveSibling("launch"); var b = new Build(); b.entry = "launch"; b.level = "z"; b.run(List.of(classes), exe); var java = Path.of(System.getProperty("java.home")); var jvm = java.resolve("lib/server").resolve(j2n.Names.library("jvm", j2n.Names.system())).toString();
 		for (var args : List.of(List.<String>of(), List.of("a b", "c"), List.of("exit", "5"), List.of("fail"))) {
-			var theirs = new ArrayList<>(List.of(java.resolve("bin/java").toString(), "-cp", app.toString(), "Started")); theirs.addAll(args); var mine = new ArrayList<>(List.of(exe.toString(), java.resolve("lib/server/libjvm.so").toString(), app.toString(), "Started")); mine.addAll(args);
+			var theirs = new ArrayList<>(List.of(java.resolve("bin/java").toString(), "-cp", app.toString(), "Started")); theirs.addAll(args); var mine = new ArrayList<>(List.of(exe.toString(), jvm, app.toString(), "Started")); mine.addAll(args);
 			assertEquals(run(Map.of("J2N_PLAIN", "x"), theirs), run(Map.of("J2N_PLAIN", "x"), mine));
 		}
-		assertEquals(100, run(Map.of(), List.of(exe.toString(), "/none", "a", "b")).code()); assertEquals(102, run(Map.of(), List.of(exe.toString(), java.resolve("lib/server/libjvm.so").toString(), "a", "No.Such")).code());
+		assertEquals(100, run(Map.of(), List.of(exe.toString(), "/none", "a", "b")).code()); assertEquals(102, run(Map.of(), List.of(exe.toString(), jvm, "a", "No.Such")).code());
 	}
 
 	/** C's library on Windows, under each of its names: what it holds back is not lost, and what it sends elsewhere takes Java's output along. */
@@ -98,6 +105,22 @@ class StartedTest {
 			for (var entry : new String[] { "go", null }) assertTrue(assertThrows(IOException.class, () -> elf(t, "@Import(name = \"getpidd\") static native int pid(); @Export(name = \"go\") static int go() { return pid(); }", entry)).getMessage().contains("undefined symbol: getpidd"));
 		}
 		assertTrue(assertThrows(IllegalArgumentException.class, () -> elf(Target.LINUX_X64, "@Export(name = \"go\") static int go(int n) { return n; }", "go")).getMessage().contains("it must take nothing"));
+	}
+	/** A file for macOS, made on any system: it says in which place each library is, and no wrong name goes through. */
+	@Test void forMacOS() throws Exception {
+		var c = "/usr/lib/libSystem.B.dylib"; var all = "@Import(name = \"getpid\") static native int pid(); @Import(name = \"cbrt\", module = \"m\") static native double cbrt(double v); @Import(name = \"f\", module = \"some\") static native int f(); @Import(name = \"g\", module = \"/opt/one/libother.3.dylib\") static native int g(); @Import(name = \"MTLCreateSystemDefaultDevice\", module = \"Metal.framework\") static native Address gpu(); @Export(name = \"go\") static int go() { return pid() + (int) cbrt(8) + f() + g() + gpu().toInt(); }";
+		for (var t : List.of(Target.MACOS_X64, Target.MACOS_ARM64)) {
+			for (var entry : new String[] { "go", null }) {
+				assertEquals(List.of(c), places(elf(t, "@Export(name = \"go\") static int go() { return 3; }", entry))); assertEquals(List.of("in @loader_path", "in /usr/local/lib", "in /usr/lib", "/System/Library/Frameworks/Metal.framework/Metal", "/opt/one/libother.3.dylib", c, "@rpath/libsome.dylib"), places(elf(t, all, entry)));
+				assertTrue(assertThrows(IOException.class, () -> elf(t, "@Import(name = \"getpidd\") static native int pid(); @Export(name = \"go\") static int go() { return pid(); }", entry)).getMessage().contains("undefined symbol: _getpidd"));
+			}
+			var file = elf(t, "@Import(name = \"stat\") static native int stat(Address file, Address answer); @Export(name = \"go\") static int go(int n, Address all) { return stat(all, all); }", "go"); assertEquals(!t.arm(), new String(file.array(), StandardCharsets.ISO_8859_1).contains("_stat$INODE64"));
+		}
+	}
+	/** The libraries a file for macOS asks for, and the folders where it looks for those that are named without one. */
+	private static List<String> places(ByteBuffer b) {
+		assertEquals(0xFEEDFACF, b.getInt(0)); var r = new ArrayList<String>(); int at = 32;
+		for (int i = 0; i < b.getInt(16); i++) { var kind = b.getInt(at); if (kind == 0xC || kind == 0x8000001C) { var s = new StringBuilder(); for (int p = at + b.getInt(at + 8); b.get(p) != 0; p++) s.append((char) b.get(p)); r.add((kind == 0xC ? "" : "in ") + s); } at += b.getInt(at + 4); } return r;
 	}
 	/** What a program needs decides how old a Linux it runs on: nothing newer than glibc 2.17, unless it calls something that came later. */
 	@Test void oldest() throws Exception {

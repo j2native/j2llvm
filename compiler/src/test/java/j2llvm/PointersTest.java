@@ -10,6 +10,7 @@ import j2n.*;
 class PointersTest {
 	static final List<Object> seen = new ArrayList<>();
 	static long all(byte a, short b, char c, boolean d, int e, long f, float g, double h, long i) { seen.addAll(List.of(a, b, c, d, e, f, g, h, i)); return a * 3L + f; }
+	static long more(long a, int b, long c, long d, long e, long f, long g, byte h, short i, char j, boolean k, byte l, int m, short n, long o, byte p) { seen.addAll(List.of(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)); return o; }
 	static int dirty(int v) { return v; }          // stands for a C function with a small result, which leaves the upper bits as they are
 	static double plus(double a, float b) { return a - b; }
 	static void put(long p, int v) { j2n.Address.fromLong(p).putInt(v); }
@@ -39,6 +40,11 @@ class PointersTest {
 		var all = stub("all", FunctionDescriptor.of(JAVA_LONG, types), arena); var call = side.call("all", FunctionDescriptor.of(JAVA_LONG, types).insertArgumentLayouts(0, JAVA_LONG));
 		for (var sent : List.of(List.<Object>of((byte) -5, (short) -300, (char) 65000, true, -70000, -5_000_000_000L, 1.5f, -2.25, 77L), List.<Object>of((byte) 127, (short) 32767, 'a', false, 1, 2L, -0.0f, 1e300, -1L))) {
 			seen.clear(); var args = new ArrayList<Object>(sent); args.addFirst(all); assertEquals((byte) sent.getFirst() * 3L + (long) sent.get(5), call.invokeWithArguments(args)); assertEquals(sent, seen);
+		}
+		var many = new MemoryLayout[] { JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_BYTE, JAVA_SHORT, JAVA_CHAR, JAVA_BOOLEAN, JAVA_BYTE, JAVA_INT, JAVA_SHORT, JAVA_LONG, JAVA_BYTE };
+		var more = stub("more", FunctionDescriptor.of(JAVA_LONG, many), arena); var callMore = side.call("more", FunctionDescriptor.of(JAVA_LONG, many).insertArgumentLayouts(0, JAVA_LONG));
+		for (var sent : List.of(List.<Object>of(1L, -2, 3L, 4L, 5L, 6L, 7L, (byte) -8, (short) -900, (char) 65001, true, (byte) -12, -130000, (short) -14, -15_000_000_000L, (byte) -16), List.<Object>of(-1L, 2, -3L, -4L, -5L, -6L, -7L, (byte) 127, (short) 32767, 'j', false, (byte) 12, Integer.MAX_VALUE, (short) 14, 15L, (byte) 16))) {
+			seen.clear(); var args = new ArrayList<Object>(sent); args.addFirst(more); assertEquals((long) sent.get(14) + (byte) sent.get(15), callMore.invokeWithArguments(args)); assertEquals(sent, seen);
 		}
 		var dirty = stub("dirty", FunctionDescriptor.of(JAVA_INT, JAVA_INT), arena); var small = FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT);
 		for (var v : new int[] { 0, 1, 127, 128, 255, 256, 0x1FF80, -1, 0x12348001, 65535 }) {

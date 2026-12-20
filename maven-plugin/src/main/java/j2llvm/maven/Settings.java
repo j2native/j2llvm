@@ -14,13 +14,13 @@ import org.apache.maven.project.MavenProject;
 /** What both goals are told, and one build made from it. */
 abstract class Settings extends AbstractMojo {
 	@Parameter(defaultValue = "${project}", readonly = true) MavenProject project;
-	/** What the library or the program is called: shapes gives shapes.dll, libshapes.so or shapes.exe. */
+	/** What the library or the program is called: shapes gives shapes.dll, libshapes.so, libshapes.dylib or shapes.exe. */
 	@Parameter(property = "j2llvm.name", defaultValue = "${project.artifactId}") String name;
 	/** The class whose main(String[]) the program starts with. Without it, and without entry, the result is a library of all methods marked @Export. */
 	@Parameter(property = "j2llvm.main") String main;
 	/** The exported method a program without a heap starts at. */
 	@Parameter(property = "j2llvm.entry") String entry;
-	/** The systems to build for, whatever system this is: windows-x64, windows-arm64, linux-x64, linux-arm64. Default: this one. */
+	/** The systems to build for, whatever system this is: windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64. Default: this one. */
 	@Parameter(property = "j2llvm.targets") List<String> targets;
 	/** How hard LLVM optimises for speed, 0 to 3, or for size, s or z. */
 	@Parameter(property = "j2llvm.level", defaultValue = "2") String level;

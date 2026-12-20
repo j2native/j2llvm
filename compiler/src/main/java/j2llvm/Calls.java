@@ -15,7 +15,7 @@ abstract class Calls extends HeapCalls {
 		invoked(op, owner, name, d, op == Opcode.INVOKESTATIC ? null : pop(), args);
 	}
 	@Override void invoked(Opcode op, String owner, String name, MethodTypeDesc d, Val self, Val... args) {
-		var sig = name + d.descriptorString(); if (owner.equals("j2llvm/rt/Sys")) owner += c.target.windows() ? "Windows" : "Linux";
+		var sig = name + d.descriptorString(); if (owner.equals("j2llvm/rt/Sys")) owner += c.target.windows() ? "Windows" : c.target.mac() ? "Mac" : "Linux";
 		if (w.heap) { onHeap(op, owner, name, d, self, args); return; } if (texts(owner, sig, self, args)) return;
 		if (owner.equals("java/util/Objects") && name.equals("requireNonNull")) {          // the message, or the function that would make it, does not matter
 			if (w.kind(args[0].t()) == Kind.NULL) throw new Refusal(Rule.NULL, name); if (w.kind(args[0].t()) == Kind.TEXT) exists(args[0].v());
@@ -79,7 +79,7 @@ abstract class Calls extends HeapCalls {
 		if (op == Opcode.INVOKESTATIC || w.resolve(owner, name + d.descriptorString()) != null) throw new Refusal(Rule.FUNCTION, what, "it has a body in Java");
 		var types = Stream.concat(d.parameterList().stream(), Stream.of(d.returnType()));
 		types.filter(t -> !t.isPrimitive() && w.kind(World.name(t)) != Kind.POINTER).findFirst().ifPresent(t -> { throw new Refusal(Rule.FUNCTION, what, "it has the type " + t.displayName()); });
-		var args = new String[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) { var v = pop(); args[k] = v.t().ll + " " + v.v(); }
+		var args = new String[d.parameterCount()]; for (int k = args.length - 1; k >= 0; k--) { var v = pop(); args[k] = given(d.parameterType(k), v); }
 		c.through.put(m.key(), c.locate(m, line)); var f = num(); need(let("icmp ne ptr " + f + ", null"), "java.lang.NullPointerException: " + what);
 		var r = c.layout.of(d.returnType(), ""); var call = "call " + (r == null ? "void" : r.ll) + " " + f + "(" + String.join(", ", args) + ")";
 		if (r == null) ln(call); else { push(r, let(call)); narrowed(d.returnType()); }

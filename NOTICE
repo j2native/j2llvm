@@ -15,6 +15,9 @@ Double.toString and Float.toString follow Raffaello Giulietti, "The Schubfach wa
 The names, places and versions in compiler/src/main/resources/j2llvm/glibc.txt were read from the table that zig keeps for the same purpose
 (lib/libc/glibc/abilists), https://ziglang.org, Copyright (c) Zig contributors, MIT licence.
 
+The names in compiler/src/main/resources/j2llvm/libsystem.txt, and nothing else of it, were read from Apple's list of what macOS' C library has,
+in the copy that comes with zig (lib/libc/darwin/libSystem.tbd).
+
 The jar that ends in -all holds picocli, https://picocli.info, Copyright 2017 Remko Popma, Apache License, Version 2.0.
 LLVM and its linker are not part of any file here. They are fetched from https://github.com/mstorsjo/llvm-mingw when first used, under their
 own licence (Apache License, Version 2.0, with LLVM Exceptions).

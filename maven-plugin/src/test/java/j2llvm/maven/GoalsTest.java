@@ -32,8 +32,8 @@ class GoalsTest {
 		var m = goal(new BuildMojo()); write("demo/Kernel.java", KERNEL.replace("\"twice\"", "\"twice\", critical = true")); m.execute(); assertTrue(Files.readString(folder.resolve("target/generated/demo/KernelNative.java")).contains("TWICE = LIBRARY.critical(\"twice\""));
 	}
 	@Test void everySystem() throws Exception {
-		var m = goal(new BuildMojo()); m.targets = List.of("windows-x64", "WINDOWS_ARM64", "linux-x64", " linux-arm64 "); m.bindings = false; m.execute(); for (var f : List.of("windows-x64/demo.dll", "windows-arm64/demo.dll", "linux-x64/libdemo.so", "linux-arm64/libdemo.so")) assertTrue(Files.exists(folder.resolve("target/classes/native").resolve(f)), f);
-		assertEquals(1, m.project.getCompileSourceRoots().size()); assertFalse(Files.exists(folder.resolve("target/generated"))); m.targets = List.of("beos"); assertTrue(assertThrows(MojoExecutionException.class, m::execute).getMessage().contains("there are windows-x64, linux-x64, windows-arm64, linux-arm64"));
+		var m = goal(new BuildMojo()); m.targets = List.of("windows-x64", "WINDOWS_ARM64", "linux-x64", " linux-arm64 ", "macos-x64", "macos-arm64"); m.bindings = false; m.execute(); for (var f : List.of("windows-x64/demo.dll", "windows-arm64/demo.dll", "linux-x64/libdemo.so", "linux-arm64/libdemo.so", "macos-x64/libdemo.dylib", "macos-arm64/libdemo.dylib")) assertTrue(Files.exists(folder.resolve("target/classes/native").resolve(f)), f);
+		assertEquals(1, m.project.getCompileSourceRoots().size()); assertFalse(Files.exists(folder.resolve("target/generated"))); m.targets = List.of("beos"); assertTrue(assertThrows(MojoExecutionException.class, m::execute).getMessage().contains("there are windows-x64, linux-x64, windows-arm64, linux-arm64, macos-x64, macos-arm64"));
 	}
 	@Test void program() throws Exception {
 		write("demo/Tool.java", "package demo; public class Tool { public static void main(String[] a) { System.out.println(\"tool \" + a.length); } }"); var m = goal(new BuildMojo()); m.main = "demo.Tool"; m.execute(); var exe = folder.resolve("target").resolve(Target.host().title().startsWith("windows") ? "demo.exe" : "demo");

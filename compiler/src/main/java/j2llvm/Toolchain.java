@@ -17,7 +17,7 @@ public final class Toolchain {
 		WINDOWS_ARM64("ucrt-aarch64", null, "libLLVM-23.dll", "ld.lld.exe"),
 		LINUX_X64("ucrt-ubuntu-22.04-x86_64", "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be", "lib/libLLVM.so.23.1", "bin/lld"),
 		LINUX_ARM64("ucrt-ubuntu-22.04-aarch64", "8285046ceb5fb848bcdb8db2bdaef075725453b128ab339f8d4498140dd62eb5", "lib/libLLVM.so.23.1", "bin/lld"),
-		MACOS("ucrt-macos-universal", "b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c", "lib/libLLVM.dylib", "bin/lld");
+		MACOS("ucrt-macos-universal", "b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c", "lib/libLLVM.23.1.dylib", "bin/lld");
 
 		final String archive, sha256, llvm, linker;
 		Host(String archive, String sha256, String llvm, String linker) { this.archive = "llvm-mingw-" + RELEASE + "-" + archive; this.sha256 = sha256; this.llvm = llvm; this.linker = linker; }

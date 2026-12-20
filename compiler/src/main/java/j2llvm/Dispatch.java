@@ -20,7 +20,7 @@ abstract class Dispatch extends Builtins {
 		if (self != null) list.add("ptr " + (t.name().equals("<init>") || !object(self.t()) ? self.v() : widened(self, c.layout.room(c.flows.get(here + "this")))));
 		for (int k = 0; k < args.length; k++) {
 			var p = d.parameterType(k);
-			list.add(p.isPrimitive() ? args[k].t().ll + " " + args[k].v() : "ptr " + (object(args[k].t()) ? widened(args[k], c.layout.of(p, here + k).size) : args[k].v()));
+			list.add(p.isPrimitive() ? t.is(AccessFlag.NATIVE) ? given(p, args[k]) : args[k].t().ll + " " + args[k].v() : "ptr " + (object(args[k].t()) ? widened(args[k], c.layout.of(p, here + k).size) : args[k].v()));
 		}
 		var f = t.is(AccessFlag.NATIVE) ? c.imported(t) : t.symbol(); if (!t.is(AccessFlag.NATIVE)) c.need(t, this);
 		if (held) {
@@ -28,6 +28,8 @@ abstract class Dispatch extends Builtins {
 		} else if (w.heap && !t.is(AccessFlag.NATIVE)) { var v = tried(t, r == null ? null : r.ll, f + list); if (r != null) push(r, v); }
 		else if (r == null) ln("call void " + f + list); else { push(r, let("call " + r.ll + " " + f + list)); if (t.is(AccessFlag.NATIVE)) narrowed(d.returnType()); }
 	}
+	/** A number as C takes it. */
+	String given(ClassDesc d, Val v) { var small = c.small(d); return small == null ? v.t().ll + " " + v.v() : small + " " + let("trunc i32 " + v.v() + " to " + small.substring(0, small.indexOf(' '))); }
 	/** C leaves the upper bits of a small result undefined. */
 	void narrowed(ClassDesc d) { if (stack.getLast() == Ty.I32) convert(TypeKind.INT, d.equals(ConstantDescs.CD_boolean) ? TypeKind.BYTE : TypeKind.from(d)); }
 
