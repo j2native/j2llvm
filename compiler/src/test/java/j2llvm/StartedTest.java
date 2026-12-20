@@ -96,6 +96,22 @@ class StartedTest {
 		for (var t : List.of(Target.WINDOWS_X64, Target.WINDOWS_ARM64)) { var b = new Build(); b.target = t; b.main = "P"; var out = classes.resolveSibling(t.title() + ".exe"); b.run(List.of(classes), out); assertEquals(Set.of("kernel32.dll"), Support.libraries(Files.readAllBytes(out))); }
 	}
 
+	/** A library that is part of Windows, by its name only, for methods whose @Import names none: on this processor and on the other one. */
+	@Test void byName() throws Exception {
+		var classes = Twice.javac(Path.of("target", "by-name").toAbsolutePath(), Map.of("Talks.java", Files.readString(Path.of("src/test/imports/windows/Talks.java")).replace(", module = \"ucrtbase\"", "")));
+		for (var t : List.of(Target.WINDOWS_X64, Target.WINDOWS_ARM64)) {
+			var b = new Build(); b.target = t; b.main = "Talks"; b.libraries = List.of(Path.of("ucrtbase")); var out = classes.resolveSibling(t.title() + ".exe"); if (!Target.host().windows()) { assertTrue(assertThrows(IOException.class, () -> b.run(List.of(classes), out)).getMessage().contains("module = \"ucrtbase\"")); continue; }
+			b.run(List.of(classes), out); assertEquals(Set.of("kernel32.dll", "ucrtbase.dll"), Support.libraries(Files.readAllBytes(out))); if (t == Target.host()) assertEquals(new Said(0, "from C\n"), run(Map.of(), List.of(out.toString())));
+		}
+	}
+	/** An object file, as a C compiler links it: here it goes into a program and into a library, each of which has a start of its own. */
+	@Test void asAPart() throws Throwable {
+		var classes = Twice.javac(Path.of("target", "part").toAbsolutePath(), Map.of("K.java", "import j2n.*; class K { @Export(name = \"half\") static int half(int a, int b) { return a / b; } @Export(name = \"length\") static int length(int n) { return (\"a\" + n).length(); } }")); var o = classes.resolveSibling("k.o"); var b = new Build(); b.heap = true; b.run(List.of(classes), o);
+		var user = Twice.javac(Path.of("target", "user").toAbsolutePath(), Map.of("P.java", "import j2n.*; class P { @Import(name = \"half\") static native int half(int a, int b); @Import(name = \"length\") static native int length(int n); @Export(name = \"go\") static int go() { return half(84, 2) + length(1234); } @Export(name = \"fails\") static int fails() { return half(1, 0); } }"));
+		for (var entry : List.of("go", "fails")) { var p = new Build(); p.entry = entry; p.libraries = List.of(o); var exe = user.resolveSibling(entry + ".exe"); p.run(List.of(user), exe); assertEquals(entry.equals("go") ? 47 : 1, run(Map.of(), List.of(exe.toString())).code()); }
+		var library = user.resolveSibling("p.dll"); var l = new Build(); l.libraries = List.of(o); l.run(List.of(user), library); try (var arena = Arena.ofConfined()) { assertEquals(47, (int) Linker.nativeLinker().downcallHandle(SymbolLookup.libraryLookup(library, arena).findOrThrow("go"), FunctionDescriptor.of(ValueLayout.JAVA_INT)).invokeExact()); }
+		b.entry = "half"; assertTrue(assertThrows(IllegalArgumentException.class, () -> b.run(List.of(classes), o)).getMessage().contains("has no start of its own"));
+	}
 	/** A program for Linux, made on any system: alone when it needs nobody, with C's library when it asks for it, and no wrong name goes through. */
 	@Test void linked() throws Exception {
 		for (var t : List.of(Target.LINUX_X64, Target.LINUX_ARM64)) {

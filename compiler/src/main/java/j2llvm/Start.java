@@ -38,6 +38,8 @@ final class Start {
 		r.append("define hidden void @").append(BEGIN).append("(ptr %stack, ptr %end) nounwind noreturn {\n  store ptr %stack, ptr @").append(STACK).append("\n  %n = load i32, ptr %stack\n  %all = getelementptr i8, ptr %stack, i64 8\n");
 		return r.append(c ? "  %r = call i32 @__libc_start_main(ptr @j2n_main, i32 %n, ptr %all, ptr null, ptr null, ptr %end, ptr %stack)\n" : run + "  call void @" + EXIT + "(i32 %code)\n").append("  unreachable\n}\n").toString();
 	}
+	/** A program text for an object file: the end of the process is in it, and not beside it. */
+	static String inside(String text, Target t) { return text.replace("declare hidden void @" + EXIT + "(i32)\n", end(t, false).replace("define hidden", "define internal")); }
 	/** The end of a program, or of the process that a library is in. */
 	private static String end(Target t, boolean c) {
 		var number = String.valueOf(t.arm() ? CallsArm64.__NR_exit_group : CallsX64.__NR_exit_group);

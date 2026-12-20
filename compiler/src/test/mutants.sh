@@ -105,6 +105,9 @@ Start.java|c ? "  call void @exit(i32|false ? "  call void @exit(i32|linux: what
 Start.java|entry.takes() ? "i32 %n, ptr %all"|entry.takes() ? "i32 1, ptr %all"|linux: the number of arguments for a program without a heap
 Dots.java|if (said >= 0) return said;||the number of arguments before the dots of a C function that nobody knows
 Dispatch.java|v.t().ll.equals("float") ? "double "|false ? "double "|a float in the place of the dots
+Build.java|if (!part) ir += begin(start);|ir += begin(start);|windows: an object file with the start of a library in it
+Build.java|if (part(l) && Files.exists(l)) r.addAll|if (false) r.addAll|windows: what an object file asks for that is linked too
+Support.java|names + i * 4|names|windows: the functions of a library that is given by its name
 MacLibrary.java|file.contains("/") ? file|file.endsWith("/") ? file|the place of a library for macOS
 MacLibrary.java|? C : Names.library(module, "macos")|? C : C|the library that an @Import names, for macOS
 MacLibrary.java|.filter(known(t)::contains)|.filter(f -> false)|stat for macOS in its old form

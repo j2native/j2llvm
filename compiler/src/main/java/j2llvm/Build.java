@@ -26,16 +26,24 @@ public final class Build {
 	/** Compiles everything below the given folders, jars and files into 'out'. With an entry or a main class the result is a program, without one a library. */
 	public void run(List<Path> program, Path out) throws IOException {
 		var t0 = System.nanoTime(); var read = Sources.read(program, classpath, main); used = read.used(); var t1 = System.nanoTime(); var first = entry; var c = compiler(read.classes()); c.doors.foreign.addAll(read.taken());
-		if (main != null) first = c.doors.main(main); var ir = c.compile(); var start = first == null ? null : c.doors.entry(first); ir += begin(start);
+		var part = part(out); if (part && (entry != null || main != null)) throw new IllegalArgumentException(out.getFileName() + " is an object file, a part of something else, and has no start of its own");
+		if (main != null) first = c.doors.main(main); var ir = c.compile(); var start = first == null ? null : c.doors.entry(first); if (!part) ir += begin(start);
 		if (bindings != null) { if (start != null) throw new IllegalArgumentException("bindings are for a library, and this is a program"); ir += "@" + Library.mark(Bindings.mark(c.doors.exports)) + " = " + (target.windows() ? "dllexport " : "") + "constant i8 1\n"; }
 		var tools = Toolchain.get(log); var t2 = System.nanoTime(); if (out.toAbsolutePath().getParent() != null) Files.createDirectories(out.toAbsolutePath().getParent());
+		if (part) { Files.write(out, object(tools, target.linux() ? Start.inside(ir, target) : ir, false)); if (bindings != null) Bindings.write(c.w, c.doors.exports, Bindings.name(out), bindings); took = ms(t0, System.nanoTime()) + " ms"; return; }
 		try (var link = new Linking(this, tools, out)) {
-			var code = object(tools, ir, false); link.add(".o", code); var missing = target.mac() ? Set.<String>of() : Support.missing(code); link.c = target.linux() && (Support.outside(missing) || start != null && !libraries.isEmpty());
+			var code = object(tools, ir, false); link.add(".o", code); var missing = missing(code); link.c = target.linux() && (Support.outside(missing) || !libraries.isEmpty());
 			var more = Support.text(missing, target, !target.linux() ? "" : Start.text(missing, target, start, link.c)); if (more != null) link.add(".rt.o", object(tools, more, false));
 			if (keep) { link.keep(".ll", ir.getBytes(StandardCharsets.UTF_8)); link.keep(".s", object(tools, ir, true)); }
 			var t3 = System.nanoTime(); link.run(start, c.modules); if (bindings != null) Bindings.write(c.w, c.doors.exports, Bindings.name(out), bindings);
 			took = "%d ms: %s%d to LLVM's text, %d in LLVM, %d linking".formatted(ms(t0, System.nanoTime()), used.isEmpty() ? "" : "javac " + ms(t0, t1) + ", ", ms(t1, t2), ms(t2, t3), ms(t3, System.nanoTime()));
 		}
+	}
+	/** Whether this is to be an object file, for a C compiler to link with its own. What C's library and its compiler bring is left to them: memcpy, and the start of a library. */
+	private static boolean part(Path file) { var n = file.getFileName().toString(); return n.endsWith(".o") || n.endsWith(".obj"); }
+	/** What the linker would look for in vain unless the runtime brings it, for the program and for the object files that are linked with it. */
+	private Set<String> missing(byte[] code) throws IOException {
+		if (target.mac()) return Set.of(); var r = new TreeSet<>(Support.missing(code)); for (var l : libraries) if (part(l) && Files.exists(l)) r.addAll(Support.missing(Files.readAllBytes(l))); return r;
 	}
 	private static long ms(long from, long to) { return (to - from) / 1_000_000; }
 	byte[] object(Toolchain tools, String ir, boolean assembly) { return Llvm.compile(tools.llvm(), ir, target, cpu == null ? target.cpu : cpu, passes(level), assembly); }

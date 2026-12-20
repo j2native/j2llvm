@@ -19,7 +19,7 @@ final class Support {
 			}
 			return r;
 		}
-		int from = b.getInt(8), count = b.getInt(12), names = from + count * 18;
+		if (b.getShort(0) != (short) 0x8664 && b.getShort(0) != (short) 0xAA64) return r; int from = b.getInt(8), count = b.getInt(12), names = from + count * 18;
 		for (int i = 0; i < count; i++) {
 			int p = from + i * 18;
 			if (b.getShort(p + 12) == 0 && b.get(p + 16) == 2) r.add(b.getInt(p) == 0 ? text(b, names + b.getInt(p + 4)) : text(b.slice(p, 8), 0));
@@ -29,9 +29,18 @@ final class Support {
 	}
 	/** The libraries that a program for Windows asks for, from its import table. */
 	static Set<String> libraries(byte[] exe) {
-		var b = ByteBuffer.wrap(exe).order(ByteOrder.LITTLE_ENDIAN); int pe = b.getInt(60), sections = pe + 24 + b.getShort(pe + 20), all = b.getShort(pe + 6); var r = new TreeSet<String>(); if (b.getInt(pe + 24 + 120) == 0) return r;
-		IntUnaryOperator place = at -> { for (int i = 0; i < all; i++) { var s = sections + i * 40; if (at >= b.getInt(s + 12) && at < b.getInt(s + 12) + b.getInt(s + 16)) return at - b.getInt(s + 12) + b.getInt(s + 20); } throw new IllegalStateException("no section holds " + at); };
-		for (int p = place.applyAsInt(b.getInt(pe + 24 + 120)); b.getInt(p + 12) != 0; p += 20) r.add(text(b, place.applyAsInt(b.getInt(p + 12))).toLowerCase(Locale.ROOT)); return r;
+		var b = ByteBuffer.wrap(exe).order(ByteOrder.LITTLE_ENDIAN); var at = b.getInt(b.getInt(60) + 24 + 120); var r = new TreeSet<String>(); if (at == 0) return r;
+		for (int p = place(b, at); b.getInt(p + 12) != 0; p += 20) r.add(text(b, place(b, b.getInt(p + 12))).toLowerCase(Locale.ROOT)); return r;
+	}
+	/** The names of what a library of Windows has for others, from its export table. */
+	static List<String> exports(byte[] dll) {
+		var b = ByteBuffer.wrap(dll).order(ByteOrder.LITTLE_ENDIAN); var at = b.getInt(b.getInt(60) + 24 + 112); if (at == 0) return List.of(); var table = place(b, at); var n = b.getInt(table + 24); if (n == 0) return List.of();
+		var names = place(b, b.getInt(table + 32)); return IntStream.range(0, n).mapToObj(i -> text(b, place(b, b.getInt(names + i * 4)))).toList();
+	}
+	/** Where in a file of Windows that lies which a program finds at this address. */
+	private static int place(ByteBuffer b, int at) {
+		int pe = b.getInt(60), sections = pe + 24 + b.getShort(pe + 20), all = b.getShort(pe + 6);
+		for (int i = 0; i < all; i++) { var s = sections + i * 40; if (at >= b.getInt(s + 12) && at < b.getInt(s + 12) + b.getInt(s + 16)) return at - b.getInt(s + 12) + b.getInt(s + 20); } throw new IllegalStateException("no section holds " + at);
 	}
 	private static String text(ByteBuffer b, int at) {
 		var s = new StringBuilder(); for (int i = at; i < b.limit() && b.get(i) != 0; i++) s.append((char) b.get(i)); return s.toString();

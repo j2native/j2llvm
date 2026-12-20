@@ -64,7 +64,9 @@ public final class Toolchain {
 	Path kernel32(Target target) { var real = system(target, "kernel32.dll"); return real != null ? real : folder.resolve(Host.kernel32(target)); }
 
 	/** The real library of this name, when this is a Windows of the kind that is compiled for. */
-	Path system(Target target, String library) { var f = folder32().resolve(library); return host == Host.WINDOWS_X64 && !target.arm() && Files.exists(f) ? f : null; }
+	Path system(Target target, String library) { return host == Host.WINDOWS_X64 && !target.arm() ? part(library) : null; }
+	/** The library of this name that is part of this Windows, whatever processor it is for; null where there is none. */
+	Path part(String library) { var f = folder32().resolve(library); return Files.isRegularFile(f) ? f : null; }
 	private static Path folder32() { return Path.of(System.getenv().getOrDefault("SystemRoot", "C:\\Windows"), "System32"); }
 
 	private static Toolchain known;          // looked at once, for as long as this JVM lives

@@ -25,13 +25,18 @@ final class Linking implements AutoCloseable {
 		var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "gnu", "-m", t.emulation, "-s", "--gc-sections", "-o", made.toString())); if (library) all.add("--shared");
 		if (t.windows()) all.addAll(library ? List.of("-e", "DllMain", "--no-insert-timestamp") : List.of("-e", begin, "--subsystem", "console", "--no-insert-timestamp"));
 		else all.addAll(library ? List.of("-z", "defs") : c ? List.of("-pie", "--dynamic-linker", t.loader()) : List.of("-static"));
-		all.addAll(objects); for (var l : b.libraries) all.add(l.toString());
+		all.addAll(objects); for (var l : b.libraries) all.add(t.windows() ? given(l) : l.toString());
 		if (t.windows()) windows(all, modules); else if (c) { all.addAll(List.of("--start-lib", file("brought.o", b.object(tools, Brought.text(t), false)), "--end-lib", "--as-needed")); for (var s : Stub.of(t, modules).entrySet()) all.add(file(s.getKey(), s.getValue())); }
 		return run(all, made);
 	}
 	private Path run(List<String> all, Path made) throws IOException {
 		var p = new ProcessBuilder(all).redirectErrorStream(true).start(); var said = new String(p.getInputStream().readAllBytes()).replace(folder + File.separator, "");
 		try { if (p.waitFor() != 0) throw new IOException("linking failed: " + said); } catch (InterruptedException e) { throw new InterruptedIOException(); } return made;
+	}
+	/** A library given by hand: a file, or only the name of one that is part of Windows. That one is asked what it has, and the answer holds for the other processor as well. */
+	private String given(Path library) throws IOException {
+		if (library.getNameCount() > 1 || library.isAbsolute() || Files.exists(library)) return library.toString(); var name = j2n.Names.library(library.toString(), "windows").toLowerCase(Locale.ROOT); var real = tools.system(b.target, name); if (real != null) return real.toString();
+		var here = tools.part(name); if (here == null) throw new IOException(library + " is no file, and no library of this name is part of this system. On a system that is not Windows the @Import has to name it: module = \"" + name.replaceAll("\\.dll$", "") + "\""); return file("given-" + name + ".a", ImportLibrary.of(b.target, name, Support.exports(Files.readAllBytes(here))));
 	}
 	/** For macOS, where a file says of every library in which place it is. For one that is named without a folder it is the folder of the program, and then those where macOS looks itself. */
 	private List<String> mac(Path made, String begin, Map<String, String> modules) throws IOException {

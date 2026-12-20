@@ -13,4 +13,5 @@ The first version: class files or Java sources to native libraries and programs 
 - **Java sources** as input, and **`--watch`**, which stays and builds again when a file is saved.
 - **A Maven plugin:** `j2llvm:build` makes the library or the program and the bindings before the project is compiled; `j2llvm:dev` stays and watches.
 - **`@Import(name, module)`** calls functions of any system library without headers or import libraries, also those that take any number of arguments, as `printf` and `open` do.
+- **An object file** instead of a library, for a C compiler to link.
 - **On the JVM** the same classes run without an agent, with the small jar `j2n`.

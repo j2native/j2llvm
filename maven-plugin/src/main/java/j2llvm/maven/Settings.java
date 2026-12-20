@@ -30,7 +30,7 @@ abstract class Settings extends AbstractMojo {
 	@Parameter(property = "j2llvm.heap", defaultValue = "false") boolean heap;
 	/** Say what happened when an exception ends the program. */
 	@Parameter(property = "j2llvm.messages", defaultValue = "true") boolean messages;
-	/** Libraries that @Import methods come from, where @Import itself names none. */
+	/** Libraries that @Import methods come from, where @Import itself names none: files, or names of those that are part of this Windows, such as ucrtbase. */
 	@Parameter List<File> link;
 	/** The folders with the sources. Default: those of the project. */
 	@Parameter List<File> sources;
@@ -57,7 +57,7 @@ abstract class Settings extends AbstractMojo {
 	}
 	Build build(Target t) throws Exception {
 		if (!List.of("0", "1", "2", "3", "s", "z").contains(level)) throw new MojoExecutionException("level is 0, 1, 2, 3, s or z, not " + level);
-		var b = new Build(); b.target = t; b.main = main; b.entry = entry; b.level = level; b.cpu = cpu; b.heap = heap; b.messages = messages; if (link != null) b.libraries = link.stream().map(File::toPath).toList(); if (bindings && !program()) b.bindings = bindingsDirectory.toPath();
+		var b = new Build(); b.target = t; b.main = main; b.entry = entry; b.level = level; b.cpu = cpu; b.heap = heap; b.messages = messages; if (link != null) b.libraries = link.stream().map(f -> !f.exists() && project.getBasedir().equals(f.getParentFile()) ? Path.of(f.getName()) : f.toPath()).toList(); if (bindings && !program()) b.bindings = bindingsDirectory.toPath();
 		b.classpath = project.getCompileClasspathElements().stream().map(Path::of).filter(p -> Files.exists(p) && !p.equals(Path.of(project.getBuild().getOutputDirectory()))).toList(); b.log = new PrintStream(OutputStream.nullOutputStream()) { @Override public void println(String s) { getLog().info(s); } }; return b;
 	}
 	/** Builds for every system, and says what could not be. */
