@@ -57,7 +57,7 @@ jobs:
             java -jar $jar bench/shapes/Shapes.java -o out/$t/shapes.lib --target $t
             java -jar $jar examples/calculator/src/main/java -o out/$t/calc.bin --main calc.Calc -O z --target $t
           done
-          (cd out && sha256sum */* | tr -d '*') | tee same-${{ matrix.machine }}.txt
+          (cd out && sha256sum */* | sed 's/ [ *]/ /') | tee same-${{ matrix.machine }}.txt
       - uses: actions/upload-artifact@v4
         with:
           name: same-${{ matrix.machine }}
