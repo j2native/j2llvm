@@ -6,4 +6,13 @@
     <name>j2n</name>
     <description>The names a program for j2llvm is written with (Address, @Export, @Import, Function), and what they do on the JVM.</description>
     <url>https://github.com/j2native/j2llvm</url>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration><archive><manifestEntries><Automatic-Module-Name>j2n</Automatic-Module-Name></manifestEntries></archive></configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

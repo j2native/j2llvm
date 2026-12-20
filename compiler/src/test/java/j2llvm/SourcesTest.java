@@ -27,6 +27,10 @@ class SourcesTest {
 		write(f, "kernel/Other.java", "package kernel; class Other { static int more(int n) { lib.Scaling s = new lib.Scale(n); return s.of(n) + lib.Kind.values().length - 2; } }");
 		for (var p : List.of(library, jar)) { var out = f.resolve("out.dll"); var b = new Build(); b.classpath = List.of(p); b.run(List.of(f.resolve("src")), out); assertEquals(103 * 3 + 1, value(out, 3)); try (var a = Arena.ofConfined()) { var copy = Files.copy(out, f.resolve("exports.dll"), StandardCopyOption.REPLACE_EXISTING); assertTrue(SymbolLookup.libraryLookup(copy, a).find("more").isEmpty()); } }
 	}
+	/** A project that is a Java module: what it requires is known to Maven, and here everything on the class path is there anyway. */
+	@Test void module() throws Throwable {
+		var f = project("module"); write(f, "module-info.java", "module demo { requires j2n; requires some.other; exports kernel; }"); var out = f.resolve("out.dll"); new Build().run(List.of(f.resolve("src")), out); assertEquals(31, value(out, 3));
+	}
 	@Test void program() throws Exception {
 		var f = project("program"); write(f, "tool/Tool.java", "package tool; public class Tool { public static void main(String[] args) { System.out.println(Part.text() + args.length); } }"); write(f, "tool/Part.java", "package tool; class Part { static String text() { return \"part \"; } }");
 		var b = new Build(); b.main = "tool.Tool"; var exe = f.resolve("tool.exe"); b.run(List.of(f.resolve("src")), exe); assertEquals(new StartedTest.Said(0, "part 2\n"), StartedTest.run(Map.of(), List.of(exe.toString(), "a", "b")));

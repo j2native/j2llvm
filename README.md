@@ -285,6 +285,8 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - `main`: a class with `main(String[])`. The result is then a program, in `target`, with a heap. `entry` names an exported method instead, for a program without one.
 - `level` (0 to 3, `s`, `z`), `cpu`, `heap`, `messages`, `link`, `bindings`, `sources`, `skip`: as on the command line.
 
+A project that is a Java module says `requires j2n;` and needs version 3.14.1 or later of `maven-compiler-plugin`; older ones cannot read class files of Java 25.
+
 ### On the command line
 
 ```

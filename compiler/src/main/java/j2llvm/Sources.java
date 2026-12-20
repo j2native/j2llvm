@@ -59,6 +59,9 @@ public final class Sources {
 		var out = new ArrayList<Made>(); var keep = new ForwardingJavaFileManager<JavaFileManager>(files) {
 			@Override public JavaFileObject getJavaFileForOutput(Location l, String name, JavaFileObject.Kind kind, FileObject from) { var m = new Made(name, kind); out.add(m); return m; }
 			@Override public boolean isSameFile(FileObject a, FileObject b) { return a.equals(b); }
+			// the native part of a project is compiled without its module-info: what it uses is on the class path
+			@Override public JavaFileObject getJavaFileForInput(Location l, String name, JavaFileObject.Kind kind) throws IOException { return l == StandardLocation.SOURCE_PATH && name.equals("module-info") ? null : super.getJavaFileForInput(l, name, kind); }
+
 		};
 		files.setLocationFromPaths(StandardLocation.SOURCE_PATH, roots); files.setLocationFromPaths(StandardLocation.CLASS_PATH, Stream.concat(others.stream(), Stream.of(names())).toList()); files.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(Path.of(System.getProperty("java.io.tmpdir"))));
 		var said = new StringWriter(); var task = (com.sun.source.util.JavacTask) javac.getTask(said, keep, null, List.of("-g", "-proc:none", "-implicit:class", "-nowarn", "-Xlint:none", "-XDsuppressNotes"), null, files.getJavaFileObjectsFromPaths(begin));

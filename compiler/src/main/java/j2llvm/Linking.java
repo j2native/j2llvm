@@ -33,7 +33,13 @@ final class Linking implements AutoCloseable {
 	/** To its place, whole. Windows does not replace a library that some program is using, but lets it be renamed: so a new one can be built while the old one is at work. */
 	private void put(Path made) throws IOException {
 		var name = out.getFileName() + ".old"; try (var all = Files.newDirectoryStream(out.getParent(), f -> f.getFileName().toString().startsWith(name))) { for (var f : all) try { Files.delete(f); } catch (IOException e) { /* still in use */ } }
-		try { Files.move(made, out, StandardCopyOption.REPLACE_EXISTING); } catch (IOException e) { if (!Files.isRegularFile(out)) throw e; Files.move(out, out.resolveSibling(name + System.nanoTime())); Files.move(made, out); }
+		try { patiently(() -> Files.move(made, out, StandardCopyOption.REPLACE_EXISTING)); } catch (IOException e) {
+			if (!Files.isRegularFile(out)) throw e; var old = out.resolveSibling(name + System.nanoTime()); Files.move(out, old); try { Files.move(made, out); } catch (IOException x) { Files.move(old, out); throw x; }
+		}
 	}
-	@Override public void close() throws IOException { try (var all = Files.walk(folder)) { for (var f : all.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(f); } }
+	private interface Step { void run() throws IOException; }
+	/** A virus scanner looks at every new file, and for that moment nobody else may move or delete it. */
+	private static void patiently(Step s) throws IOException { for (int i = 0; ; i++) try { s.run(); return; } catch (IOException e) { if (i == 4) throw e; try { Thread.sleep(10 << i); } catch (InterruptedException x) { throw new InterruptedIOException(); } } }
+	/** What is made is made: a folder that cannot be deleted is no reason to fail. */
+	@Override public void close() { try { patiently(() -> { try (var all = Files.walk(folder)) { for (var f : all.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(f); } }); } catch (IOException e) { b.log.println("j2llvm: " + folder + " could not be deleted: " + e.getMessage()); } }
 }

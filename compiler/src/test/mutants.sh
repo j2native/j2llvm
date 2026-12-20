@@ -73,7 +73,7 @@ rt/Utf8.java|c >= 0xD800 && c < 0xE000 ? 0xFFFD : c|c|half a character from C
 rt/Utf8.java|0xF00 >> n|0xE00 >> n|a character of two bytes
 rt/SysWindows.java|return Args.all();|var a = Args.all(); if (a.length > 1) a[1] = a[0]; return a;|windows: the arguments of main
 Linking.java|"-z", "defs"|"-z", "undefs"|a misspelt C function in a library for Linux
-Linking.java|Files.move(out, out.resolveSibling(name + System.nanoTime()));||windows: a library that is in use while it is built again
+Linking.java|if (!Files.isRegularFile(out)) throw e;|if (true) throw e;|windows: a library that is in use while it is built again
 ImportLibrary.java|putInt(at).putInt(at); at +=|putInt(at).putInt(at); at -=|windows: the second function of a library that is not here
 Bindings.java|slot += TypeKind.from(m.desc().parameterType(i)).slotSize();|slot++;|the name of a parameter after a long
 Bindings.java|e.getKey() + e.getValue().desc().descriptorString()|e.getKey()|bindings that were made with other types
@@ -81,6 +81,7 @@ Bindings.java|isPrimitive() ? "JAVA_"|isPrimitive() && !d.equals(ConstantDescs.C
 ../../../../../j2n/src/main/java/j2n/Library.java|if (r.functions.find(mark(mark)).isEmpty())|if (false)|a library that was not made with its bindings
 ../../../../../j2n/src/main/java/j2n/Library.java|if (Files.exists(to) && Arrays.equals(Files.readAllBytes(to), all)) return to; var|if (Files.exists(to)) return to; var|a damaged copy of a library
 Sources.java|if (exports(f)) r.add(f)|r.add(f)|javac is given the classes that call the library
+Sources.java|l == StandardLocation.SOURCE_PATH && name.equals("module-info")|false|a project that is a Java module
 Watch.java|used.get().isEmpty() ¦¦ used.get().contains(f)) return true;|true) return true;|a build for a file that does not belong to the library
 Sources.java|program.add(in.readAllBytes()); taken.add(c);|program.add(in.readAllBytes());|what a library of Java exports is exported once more
 ../../../../../maven-plugin/src/main/java/j2llvm/maven/Settings.java|(several ? "-" + t.title() : "")|""|plugin: programs for two systems under one name
