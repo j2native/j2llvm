@@ -151,6 +151,7 @@ class StartedTest {
 			for (var entry : new String[] { "go", null }) {
 				assertEquals(List.of(c), places(elf(t, "@Export(name = \"go\") static int go() { return 3; }", entry))); assertEquals(List.of("in @loader_path", "in /usr/local/lib", "in /usr/lib", "/System/Library/Frameworks/Metal.framework/Metal", "/opt/one/libother.3.dylib", c, "@rpath/libsome.dylib"), places(elf(t, all, entry)));
 				assertTrue(assertThrows(IOException.class, () -> elf(t, "@Import(name = \"getpidd\") static native int pid(); @Export(name = \"go\") static int go() { return pid(); }", entry)).getMessage().contains("undefined symbol: _getpidd"));
+				var one = elf(t, all, entry).array(); assertFalse(new String(one, StandardCharsets.ISO_8859_1).contains(".j2llvm"), "the folder of the build is in the file"); assertArrayEquals(one, elf(t, all, entry).array());
 			}
 			var file = elf(t, "@Import(name = \"stat\") static native int stat(Address file, Address answer); @Export(name = \"go\") static int go(int n, Address all) { return stat(all, all); }", "go"); assertEquals(!t.arm(), new String(file.array(), StandardCharsets.ISO_8859_1).contains("_stat$INODE64"));
 		}

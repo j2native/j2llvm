@@ -40,7 +40,7 @@ final class Linking implements AutoCloseable {
 	}
 	/** For macOS, where a file says of every library in which place it is. For one that is named without a folder it is the folder of the program, and then those where macOS looks itself. */
 	private List<String> mac(Path made, String begin, Map<String, String> modules) throws IOException {
-		var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "darwin", "-arch", b.target.emulation, "-platform_version", "macos", Target.MACOS, Target.MACOS, "-dead_strip", "-x", "-o", made.toString()));
+		var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "darwin", "-arch", b.target.emulation, "-platform_version", "macos", Target.MACOS, Target.MACOS, "-dead_strip", "-x", "-o", made.toString().replace(File.separatorChar, '/')));          // with a \ in it lld writes the whole path into the signature, for everybody to read
 		all.addAll(begin == null ? List.of("-dylib", "-install_name", "@rpath/" + made.getFileName()) : List.of("-e", "_" + begin, "-no_exported_symbols")); all.addAll(objects); for (var l : b.libraries) all.add(l.toString());
 		var libraries = MacLibrary.of(b.target, modules); if (libraries.keySet().stream().anyMatch(l -> l.startsWith("@rpath/"))) for (var f : List.of("@loader_path", "/usr/local/lib", "/usr/lib")) all.addAll(List.of("-rpath", f));
 		var i = 0; for (var l : libraries.values()) all.add(file(i++ + ".tbd", l)); return all;

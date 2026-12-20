@@ -104,7 +104,7 @@ rt/SysLinux.java|if (name.indexOf('=') >= 0) return null;||linux: a variable wit
 Start.java|c ? "  call void @exit(i32|false ? "  call void @exit(i32|linux: what C still holds back at the end is lost
 Start.java|entry.takes() ? "i32 %n, ptr %all"|entry.takes() ? "i32 1, ptr %all"|linux: the number of arguments for a program without a heap
 Dots.java|if (said >= 0) return said;||the number of arguments before the dots of a C function that nobody knows
-Dispatch.java|v.t().ll.equals("float") ? "double "|false ? "double "|a float in the place of the dots
+Dispatch.java|v.t().ll.equals("float") ? "double "|false ? "double "|windows: a float in the place of the dots
 Build.java|if (!part) ir += begin(start);|ir += begin(start);|windows: an object file with the start of a library in it
 Build.java|r.addAll(Support.missing(o));||windows: what an object file asks for that is linked too
 Support.java|!library && (name|false && (name|a constructor in an object file for a program for Linux
@@ -112,6 +112,7 @@ Support.java|if (name.startsWith(".ctors") ¦¦ !library|if (!library|a construc
 Support.java|if (name.startsWith(".ctors") ¦¦ name.startsWith(".CRT|if (name.startsWith(".CRT|a constructor in an object file for Windows
 Start.java|f.equals(WRONG) ? "  %before|false ? "  %before|windows: C's library ends the process for a wrong argument
 Support.java|names + i * 4|names|windows: the functions of a library that is given by its name
+Linking.java|made.toString().replace(File.separatorChar, '/')|made.toString()|windows: the path of the build in a program for macOS
 MacLibrary.java|file.contains("/") ? file|file.endsWith("/") ? file|the place of a library for macOS
 MacLibrary.java|? C : Names.library(module, "macos")|? C : C|the library that an @Import names, for macOS
 MacLibrary.java|.filter(known(t)::contains)|.filter(f -> false)|stat for macOS in its old form
