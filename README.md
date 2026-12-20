@@ -33,7 +33,7 @@ java -jar j2llvm-all.jar Shapes.java -o shapes.dll
 
 The library is 2,560 bytes. The loop makes an object on every turn, and the objects are nowhere to be found in the machine code: LLVM keeps them in registers, and here even works on several turns at once.
 
-**State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. The compiler runs on Windows and Linux, and builds for both from either; see [Not there yet](#not-there-yet).
+**State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. The compiler runs on Windows and Linux, on x64 and ARM64, and builds for all four from any of them; see [Not there yet](#not-there-yet).
 
 ## Five minutes
 
@@ -236,7 +236,8 @@ The Linux x64 library, built on Windows from the same class files, gives the sam
 **A program for Linux that calls no C function needs nothing from the system but the kernel:** one file, no C library, no loader, so it runs on any distribution and in an empty container. A program that prints its arguments and two variables of the environment is 7 KB. One that does call C functions is started by C's own start-up code and shares its output with it. Either can be built on Windows, where there is no Linux library to link with: the names of the GNU C library are known to the compiler, and a misspelt one is found while linking.
 
 **The oldest Linux** for a program or library that calls C functions is one with glibc 2.17, of 2012, whatever it was built on. Only a function that came later asks for the version it came with. A program with files, a library opened while it runs, a thread that calls back, and C's own `environ` and `stdout` runs on CentOS 7, on x64 and, under emulation, on ARM64.
- Among the tests is a launcher without a heap that loads the JVM into its own process and runs a Java app there. One library, built there and on Windows for all four targets, came out the same, byte for byte, and the Windows one built on Linux gives the right results on Windows. The random programs of experiment 5 pass on Linux as well. On a real ARM64 processor nothing has been run yet, only Linux programs under emulation.
+ Among the tests is a launcher without a heap that loads the JVM into its own process and runs a Java app there. 
+**On machines that are not ours:** [a workflow](.github/workflows/machines.yml) runs all tests, the random programs included, on four machines of GitHub's: Windows and Linux, each on x64 and on a real ARM64 processor. They passed on all four the first time, and the examples were built there with the Maven plugin. Each machine also builds one library and one program for all four targets, and the files have to be the same on every machine, byte for byte. They were. How fast the code is on ARM64 has not been measured.
 
 ## C, Rust and this, side by side
 
@@ -274,7 +275,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
 - **Functions of C that take any number of arguments,** such as `printf`, are called as if they took exactly those named in the `@Import`. Whole numbers arrive, floats do not on Windows.
-- **macOS,** as a system to run on and to build for. Output for ARM64 has not been run on a real ARM64 machine, and for Windows not at all.
+- **macOS,** as a system to run on and to build for.
 - **No release** yet: build it once, as at the top of this page.
 
 ## Use it

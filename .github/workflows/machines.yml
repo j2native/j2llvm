@@ -1,7 +1,7 @@
 # Purpose: j2llvm on machines that are not the author's: Windows and Linux, each on x64 and on real ARM64. All tests run there, the examples are built with
 #   the Maven plugin and run, a Linux program is started in an empty container, and the four machines have to make the same files, byte for byte.
 # Trigger: by hand, or a push to a branch ci-**. It publishes nothing and keeps nothing but four short lists of checksums, for one day.
-# Expected minutes: estimated 10 for each machine; not measured yet.
+# Expected minutes: Linux ARM64 2.2, Linux x64 2.3, Windows ARM64 3.4, Windows x64 3.5, the comparison 0.1 (measured 2026-12-20, run 50604720043).
 # see guidelines.ci-actions.md
 name: machines
 on:
@@ -20,7 +20,7 @@ jobs:
       matrix:
         machine: [windows-2025, ubuntu-24.04, windows-11-arm, ubuntu-24.04-arm]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 25
+    timeout-minutes: 8
     defaults:
       run:
         shell: bash
@@ -68,7 +68,7 @@ jobs:
   same:
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 2
     steps:
       - uses: actions/download-artifact@v7
         with:
