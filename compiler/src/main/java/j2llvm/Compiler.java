@@ -150,8 +150,9 @@ public final class Compiler {
 		var symbol = target.mac() ? MacLibrary.symbol(target, name, module) : name;
 		modules.merge(symbol, module, (a, b) -> { if (!a.isEmpty() && !b.isEmpty() && !a.equals(b)) throw new Refusal(Rule.UNSUPPORTED, "two C functions of the name " + name + ", in " + a + " and in " + b); return a.isEmpty() ? b : a; });
 		var r = layout.of(m.desc().returnType(), "");
-		declares.put(symbol, "declare " + (target.windows() ? "dllimport " : "") + (r == null ? "void" : r.ll) + " @" + symbol + "(" + m.desc().parameterList().stream().map(d -> Objects.requireNonNullElse(small(d), layout.of(d, "").ll)).collect(Collectors.joining(", ")) + ")");
-		return "@" + symbol;
+		var dots = Dots.before(m); var types = m.desc().parameterList().stream().limit(dots < 0 ? Long.MAX_VALUE : dots).map(d -> Objects.requireNonNullElse(small(d), layout.of(d, "").ll)).collect(Collectors.toCollection(ArrayList::new)); if (dots >= 0) types.add("..."); var takes = "(" + String.join(", ", types) + ")";
+		declares.put(symbol, "declare " + (target.windows() ? "dllimport " : "") + (r == null ? "void" : r.ll) + " @" + symbol + takes);
+		return (dots < 0 ? "@" : takes.replace(" signext", "").replace(" zeroext", "") + " @") + symbol;          // a function with dots is called with its type
 	}
 	/** A small number goes to C as an int, and C looks at its lower bits only: null. Apple's rules for ARM64 want it widened by the caller, and give it no more room on the stack than it needs, so there it goes as what it is. */
 	String small(ClassDesc d) {

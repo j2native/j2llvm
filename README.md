@@ -33,11 +33,11 @@ java -jar j2llvm-all.jar Shapes.java -o shapes.dll
 
 The library is 2,560 bytes. The loop makes an object on every turn, and the objects are nowhere to be found in the machine code: LLVM keeps them in registers, and here even works on several turns at once.
 
-**State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. The compiler runs on Windows and Linux, on x64 and ARM64, and builds for all four from any of them; see [Not there yet](#not-there-yet).
+**State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. The compiler runs on Windows, Linux and macOS, on x64 and ARM64, and builds for all six from any of them; see [Not there yet](#not-there-yet).
 
 ## Five minutes
 
-You need JDK 25 and Maven, on Windows or Linux. LLVM comes by itself the first time, 34 MB on Windows and 84 MB on Linux. Version 0.1 is not on Maven Central yet, so j2llvm is built once:
+You need JDK 25 and Maven, on Windows, Linux or macOS. LLVM comes by itself the first time, 34 MB on Windows, 84 MB on Linux and 125 MB on macOS. Version 0.1 is not on Maven Central yet, so j2llvm is built once:
 
 ```
 git clone https://github.com/j2native/j2llvm
@@ -237,6 +237,8 @@ The Linux x64 library, built on Windows from the same class files, gives the sam
 
 **The oldest Linux** for a program or library that calls C functions is one with glibc 2.17, of 2012, whatever it was built on. Only a function that came later asks for the version it came with. A program with files, a library opened while it runs, a thread that calls back, and C's own `environ` and `stdout` runs on CentOS 7, on x64 and, under emulation, on ARM64.
  Among the tests is a launcher without a heap that loads the JVM into its own process and runs a Java app there. 
+**macOS** 11 and later can be built for on any system too, without a Mac and without Apple's SDK: the names in C's library are known to the compiler here as well. Every file asks that library for what it needs from the system, also one that calls no C function itself, because macOS promises nothing about the calls of its kernel. ARM64 Macs run only signed files, so the linker signs them, without saying who made them. A program that people download with a browser needs a signature of yours and Apple's check on top, like any other. Files for ARM64 are larger, because their parts begin on pages of 16 KB: the calculator of the [examples](examples) is 67 KB there and 37 KB on x64.
+
 **On machines that are not ours:** [a workflow](.github/workflows/machines.yml) runs all tests, the random programs included, on four machines of GitHub's: Windows and Linux, each on x64 and on a real ARM64 processor. They passed on all four the first time, and the examples were built there with the Maven plugin. Each machine also builds one library and one program for all four targets, and the files have to be the same on every machine, byte for byte. They were. How fast the code is on ARM64 has not been measured.
 
 ## C, Rust and this, side by side
@@ -274,8 +276,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A stack trace:** an exception knows the one line where it was made, and that may be a line of the library. An implicit `NullPointerException` has no message, and a `ClassCastException` a shorter one than on the JVM. Running out of memory ends the program and cannot be caught.
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
-- **Functions of C that take any number of arguments,** such as `printf`, are called as if they took exactly those named in the `@Import`. Whole numbers arrive, floats do not on Windows.
-- **macOS,** as a system to run on and to build for.
+- **A C function that takes any number of arguments and is known only by its address.** With an `@Import` such functions work, see [Details](#details).
 - **No release** yet: build it once, as at the top of this page.
 
 ## Use it
@@ -287,7 +288,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 `j2llvm:build` runs before the project is compiled. It takes the methods marked `@Export` in the project's sources and everything they use, builds the library into the project's classes, at `native/windows-x64/name.dll`, and adds the bindings to the sources. So one module can hold both sides. Classes of other jars come along when the native part uses them. Settings go into `<configuration>`:
 
 - `name`: what the library or program is called, by default the project's `artifactId`.
-- `targets`: `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, one or several, whatever system this is. By default the one it runs on.
+- `targets`: `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, one or several, whatever system this is. By default the one it runs on.
 - `main`: a class with `main(String[])`. The result is then a program, in `target`, with a heap. `entry` names an exported method instead, for a program without one.
 - `level` (0 to 3, `s`, `z`), `cpu`, `heap`, `messages`, `link`, `bindings`, `sources`, `skip`: as on the command line.
 
@@ -309,15 +310,17 @@ A call is a plain downcall of the Foreign Function and Memory API. A function th
 
 ### Details
 
-The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`, and checks them against a SHA-256 in the source: on Windows six files, 34 MB, on Linux the whole release, 84 MB (`tar` and `xz` open it).
+The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`, and checks them against a SHA-256 in the source: on Windows six files, 34 MB, on Linux and macOS the whole release, 84 and 125 MB (`tar` and `xz` open it; macOS has both).
 
 - `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
 - `@Export(name = "x", critical = true)` is for a function that is done in well under a millisecond and is called very often, or with Java arrays. The bindings then call it without telling the JVM that the thread has left Java, and take `MemorySegment.ofArray(array)` with no copy. In return the garbage collector waits until the function is back, and every thread that needs it waits too. So it must not wait for anything, and it must not call back into Java: that ends the JVM. A call through an address is refused in it for this reason; what a C function does that it calls with `@Import`, the compiler cannot see. For callers in C nothing changes.
-- `@Import(name = "x", module = "m")` calls a C function of the library `m`, which needs no header and no import library, also when it is built on another system. Without a module it is one of `kernel32.dll`, or of C's own libraries on Linux, `dlopen` and `pthread_create` among them. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
+- `@Import(name = "x", module = "m")` calls a C function of the library `m`, which needs no header and no import library, also when it is built on another system. Without a module it is one of `kernel32.dll`, or of C's own libraries on Linux and macOS, `dlopen` and `pthread_create` among them. On macOS `module = "Metal.framework"` names a framework, and a library that is named without a folder is looked for beside the program, in `/usr/local/lib` and in `/usr/lib`. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
+- **C functions with any number of arguments,** as in `printf(format, ...)`: the compiler has to know where the dots are, because on some systems what stands in their place is passed in another way. For those of C's own library, `printf`, `open`, `fcntl`, `ioctl` and their like, it knows. For others `@Import(name = "x", module = "m", variadic = 1)` says how many arguments stand before the dots. As in C, a `float` behind them arrives as a `double`, and a small number as an `int`. Each `@Import` still has a fixed list of parameters, so every combination that is needed gets a method of its own.
+- **Old forms on macOS:** under some plain names the library keeps a function as it was long ago; `stat` on x64 answers with a structure that no header describes any more. C programs never notice, as the headers put another name in its place. The same is done here, in compiled programs and on the JVM.
 - A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException. The other way round, `Function.get(MyFn.class, MyClass.class, "method")` is a static Java method as a C function, for C code that calls back.
 - **On the JVM** the same classes run without an agent: `Address` is written on the Foreign Function and Memory API. A program that calls C functions (`@Import`, `Function`) is started with `-Djava.system.class.loader=j2n.Loader`, which gives those methods a body while their classes are loaded. The library of a function is named with `@Import(module = "user32")` or `-Dj2n.libraries=user32;gdi32`.
 - An `Address` is a number, so `a == b` and `a == null` are refused; on the JVM they would ask about a Java object. Compare with `toLong()`. Sources with TeaVM's names keep TeaVM's meaning.
-- `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--heap` chooses the heap; `--main` makes a program from a class with a `main`, `--entry` one that starts at an exported method (without a heap; on Linux the method may take an `int` and an `Address`, as C's `main` does); `--keep` leaves LLVM's text and the assembly beside the result.
+- `--target` builds for Windows, Linux or macOS, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--heap` chooses the heap; `--main` makes a program from a class with a `main`, `--entry` one that starts at an exported method (without a heap; on Linux and macOS the method may take an `int` and an `Address`, as C's `main` does); `--keep` leaves LLVM's text and the assembly beside the result.
 
 `mvn install` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
 
@@ -328,7 +331,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 3. **Write LLVM's text.** Locals, stack entries and objects all lie on the stack; LLVM's first pass turns them into registers, so no data-flow analysis is needed here.
 4. **LLVM**, loaded into the same JVM through FFM (bindings by jextract), optimises and writes the object file. **lld** links it.
 
-The compiler is about 3,200 lines of Java, `tjdk` another 1,500. The runtime, 400 lines, is Java too, compiled by the compiler itself and linked only when needed: the heap, the message of an exception, `%` on floats, the command line, and the memory functions that LLVM calls on its own.
+The compiler is about 3,300 lines of Java, `tjdk` another 1,500. The runtime, 450 lines, is Java too, compiled by the compiler itself and linked only when needed: the heap, the message of an exception, `%` on floats, the command line, and the memory functions that LLVM calls on its own.
 
 ## Licence
 

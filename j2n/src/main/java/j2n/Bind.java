@@ -14,9 +14,14 @@ public final class Bind {
 	private static MethodHandle handle(String name, MethodType t) { try { return MethodHandles.lookup().findStatic(Bind.class, name, t); } catch (ReflectiveOperationException e) { throw new ExceptionInInitializerError(e); } }
 
 	/** The bootstrap method of a call to an @Import method. */
-	public static CallSite function(MethodHandles.Lookup l, String name, MethodType t, String module) {
-		return new ConstantCallSite(java(C.downcallHandle(find(name, module), descriptor(t)), t));
+	public static CallSite function(MethodHandles.Lookup l, String name, MethodType t, String module, int variadic) {
+		var dots = variadic >= 0 ? variadic : Names.dots(name, module); var n = t.parameterCount(); if (variadic > n) throw new IllegalArgumentException("variadic = " + variadic + " for " + name + ", which has " + n + " parameters");
+		if (dots < 0 || dots >= n) return new ConstantCallSite(java(C.downcallHandle(find(name, module), descriptor(t)), t));
+		var c = t; for (int i = dots; i < n; i++) c = c.changeParameterType(i, behind(t.parameterType(i)));
+		return new ConstantCallSite(MethodHandles.explicitCastArguments(java(C.downcallHandle(find(name, module), descriptor(c), Linker.Option.firstVariadicArg(dots)), c), t));
 	}
+	/** What C makes of a number in the place of the dots. */
+	private static Class<?> behind(Class<?> c) { return c == float.class ? double.class : c == byte.class || c == short.class || c == char.class || c == boolean.class ? int.class : c; }
 	/** The bootstrap method of a call through a Function: the first argument is that object. */
 	public static CallSite through(MethodHandles.Lookup l, String name, MethodType t) throws ReflectiveOperationException {
 		var plain = t.dropParameterTypes(0, 1);

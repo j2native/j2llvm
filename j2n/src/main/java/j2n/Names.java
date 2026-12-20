@@ -23,6 +23,15 @@ public final class Names {
 		return arm ? List.of(function) : List.of(function + "$INODE64", function + "$1050", function);
 	}
 
+	private static final Map<String, Integer> DOTS = new HashMap<>(); static {
+		var all = ("printf 1 wprintf 1 scanf 1 wscanf 1 fprintf 2 fwprintf 2 fscanf 2 fwscanf 2 sprintf 2 sscanf 2 swscanf 2 snprintf 3 swprintf 3 dprintf 2 asprintf 2 _snprintf 3 _snwprintf 3 open 2 open64 2 openat 3 openat64 3 _open 2 _wopen 2 _sopen 3 _wsopen 3 "
+			+ "fcntl 2 fcntl64 2 ioctl 2 execl 2 execle 2 execlp 2 sem_open 2 shm_open 2 mq_open 2 semctl 3 syscall 1 prctl 1 ptrace 1 ulimit 1 syslog 2 err 2 errx 2 warn 1 warnx 1").split(" ");
+		for (int i = 0; i < all.length; i += 2) DOTS.put(all[i], Integer.parseInt(all[i + 1]));
+	}
+	private static final Pattern OWN = Pattern.compile("|c|System|libc\\..*|libSystem\\..*|(msvcrt|ucrtbase)(\\.dll)?|api-ms-win-crt-.*");
+	/** How many arguments stand before the dots of a function in C's own library that takes any number of them, as printf(format, ...) does. It is -1 for a function without dots, and for one of another library. */
+	public static int dots(String function, String module) { return OWN.matcher(module).matches() ? DOTS.getOrDefault(function, -1) : -1; }
+
 	/** The system this runs on: windows, linux or macos. */
 	public static String system() { var os = System.getProperty("os.name"); return os.startsWith("Windows") ? "windows" : os.startsWith("Mac") ? "macos" : "linux"; }
 

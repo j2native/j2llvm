@@ -53,10 +53,10 @@ class StartedTest {
 		assertEquals(new Said(0, told.formatted(1)), run(Map.of(), List.of(exe.toString(), "one"))); assertEquals(3, run(Map.of(), List.of(exe.toString(), "one", "two", "three")).code());
 		assertEquals(told.formatted(2), run(Map.of(), List.of(exe.toString(), "one", "two")).out());
 	}
-	/** The same on both sides, and right: the sizes are those of the file. */
+	/** The same on both sides, and right: the sizes are those of the file, and a new file has the rights that were asked for, 0640. */
 	@Test @EnabledOnOs(OS.MAC) void forms() throws Exception {
-		var exe = program("Forms", Path.of("src/test/imports/macos/Forms.java")); var folder = Files.createDirectories(exe.resolveSibling("folder")); Files.write(folder.resolve("file"), new byte[12345]); var args = List.of(folder.toString(), "file"); var told = new Said(0, "0:12345 0:12345 0:12345 0:12345\n0 true\n1\n");
-		var mine = new ArrayList<>(List.of(exe.toString())); mine.addAll(args); assertEquals(told, run(Map.of(), mine));
+		var exe = program("Forms", Path.of("src/test/imports/macos/Forms.java")); var folder = Files.createDirectories(exe.resolveSibling("folder")); Files.write(folder.resolve("file"), new byte[12345]); var args = List.of(folder.toString(), "file"); var told = new Said(0, "0:12345 0:12345 0:12345 0:12345\n0 true\n1\n0:416\n");
+		var mine = new ArrayList<>(List.of(exe.toString())); mine.addAll(args); assertEquals(told, run(Map.of(), mine)); Files.delete(folder.resolve("new"));
 		var theirs = new ArrayList<>(List.of(ProcessHandle.current().info().command().orElseThrow(), "-Djava.system.class.loader=j2n.Loader", "-Xlog:cds=off", "--enable-native-access=ALL-UNNAMED", "-cp", exe.resolveSibling("classes") + File.pathSeparator + Twice.NAMES, "Forms")); theirs.addAll(args); assertEquals(told, run(Map.of(), theirs));
 	}
 

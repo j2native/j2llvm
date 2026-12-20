@@ -11,7 +11,8 @@ import java.lang.classfile.Attributes;
  */
 public final class Loader extends ClassLoader {
 	private static final ClassDesc BIND = ClassDesc.of("j2n.Bind"), FUNCTION = ClassDesc.of("j2n.Function"), ADDRESS = ClassDesc.of("j2n.Address");
-	private static final DirectMethodHandleDesc LINK = MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, BIND, "function", MethodTypeDesc.ofDescriptor("(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/String;)Ljava/lang/invoke/CallSite;"));
+	/** Written with ConstantDescs, and not as one text: this runs while the JVM is still starting, and there ConstantDescs has to be touched before any descriptor with a number in it. */
+	private static final DirectMethodHandleDesc LINK = MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, BIND, "function", MethodTypeDesc.of(ConstantDescs.CD_CallSite, ConstantDescs.CD_MethodHandles_Lookup, ConstantDescs.CD_String, ConstantDescs.CD_MethodType, ConstantDescs.CD_String, ConstantDescs.CD_int));
 	static { registerAsParallelCapable(); }
 	private final Map<String, Boolean> functions = new ConcurrentHashMap<>();
 
@@ -42,20 +43,20 @@ public final class Loader extends ClassLoader {
 		var m = ClassFile.of().parse(b); if (!uses(m)) return b;
 		return ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.ofResourceParsing(getParent()).orElse(ClassHierarchyResolver.defaultResolver()))).transformClass(m, (c, e) -> {
 			if (!(e instanceof MethodModel k)) c.with(e);
-			else if (k.flags().has(AccessFlag.NATIVE) && imported(k) instanceof String[] f) c.withMethodBody(k.methodName(), k.methodType(), k.flags().flagsMask() & ~ClassFile.ACC_NATIVE, x -> call(x, f, k.methodTypeSymbol()));
+			else if (k.flags().has(AccessFlag.NATIVE) && imported(k) instanceof Object[] f) c.withMethodBody(k.methodName(), k.methodType(), k.flags().flagsMask() & ~ClassFile.ACC_NATIVE, x -> call(x, f, k.methodTypeSymbol()));
 			else c.transformMethod(k, MethodTransform.transformingCode(this::casts));
 		});
 	}
 	private static boolean uses(ClassModel m) { for (var e : m.constantPool()) if (e instanceof Utf8Entry u && u.stringValue().contains("j2n/")) return true; return false; }
-	/** The name and the library of a C function. */
-	private static String[] imported(MethodModel m) {
+	/** The name and the library of a C function, and how many arguments are said to stand before its dots. */
+	private static Object[] imported(MethodModel m) {
 		var a = m.findAttribute(Attributes.runtimeVisibleAnnotations()).stream().flatMap(x -> x.annotations().stream()).filter(x -> x.className().equalsString("Lj2n/Import;")).findFirst().orElse(null);
 		if (a == null) return null;
-		var r = new String[] { "", "" }; for (var e : a.elements()) r[e.name().equalsString("name") ? 0 : 1] = ((AnnotationValue.OfString) e.value()).stringValue(); return r;
+		var r = new Object[] { "", "", -1 }; for (var e : a.elements()) if (e.value() instanceof AnnotationValue.OfInt i) r[2] = i.intValue(); else if (e.value() instanceof AnnotationValue.OfString s) r[e.name().equalsString("name") ? 0 : 1] = s.stringValue(); return r;
 	}
-	private static void call(CodeBuilder b, String[] f, MethodTypeDesc t) {
+	private static void call(CodeBuilder b, Object[] f, MethodTypeDesc t) {
 		for (int i = 0, at = 0; i < t.parameterCount(); i++) { var k = TypeKind.from(t.parameterType(i)); b.loadLocal(k, at); at += k.slotSize(); }
-		b.invokedynamic(DynamicCallSiteDesc.of(LINK, f[0], t, f[1])).return_(TypeKind.from(t.returnType()));
+		b.invokedynamic(DynamicCallSiteDesc.of(LINK, (String) f[0], t, (String) f[1], (Integer) f[2])).return_(TypeKind.from(t.returnType()));
 	}
 	private void casts(CodeBuilder b, CodeElement e) {
 		if (!(e instanceof TypeCheckInstruction t) || t.opcode() != Opcode.CHECKCAST) { b.with(e); return; }

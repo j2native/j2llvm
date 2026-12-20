@@ -2,10 +2,10 @@
 # Do the tests notice a wrong compiler? Each line below breaks one thing in the sources; the tests must fail for every one.
 # A mutant that survives names a hole in the tests. Run from the folder of the compiler, in a copy of the project.
 # ONLY=<regular expression> takes the lines that match it.
-# Lines that begin with "linux:" or "windows:" are only taken there.
+# Lines that begin with "linux:", "macos:" or "windows:" are only taken there.
 # TESTS=<as for -Dtest> runs only those, PROGRAMS=<number> is how many random programs of each kind (default 6).
 set -u
-mutants=$(cat <<'M'
+IFS= read -r -d '' mutants <<'M'          # and not $(cat <<...): the bash of macOS cannot read that
 Arith.java|63 : 31|63 : 63|shift counts of int are not masked to 5 bits
 Arith.java|"USHR" -> shift("lshr"|"USHR" -> shift("ashr"|unsigned shift keeps the sign
 Arith.java|nan ? "olt" : "ult"|nan ? "olt" : "olt"|NaN in a < comparison
@@ -103,12 +103,22 @@ rt/SysLinux.java|&& at.getByte() == '='|&& at.getByte() != 0|linux: a variable w
 rt/SysLinux.java|if (name.indexOf('=') >= 0) return null;||linux: a variable with = in its name
 Start.java|c ? "  call void @exit(i32|false ? "  call void @exit(i32|linux: what C still holds back at the end is lost
 Start.java|entry.takes() ? "i32 %n, ptr %all"|entry.takes() ? "i32 1, ptr %all"|linux: the number of arguments for a program without a heap
+Dots.java|if (said >= 0) return said;||the number of arguments before the dots of a C function that nobody knows
+Dispatch.java|v.t().ll.equals("float") ? "double "|false ? "double "|a float in the place of the dots
+MacLibrary.java|file.contains("/") ? file|file.endsWith("/") ? file|the place of a library for macOS
+MacLibrary.java|? C : Names.library(module, "macos")|? C : C|the library that an @Import names, for macOS
+MacLibrary.java|.filter(known(t)::contains)|.filter(f -> false)|stat for macOS in its old form
+Compiler.java|case "B" -> "i8 signext"; case "Z" -> "i8 zeroext"; case "S"|case "S"|macos: a byte on the stack
+../../../../../j2n/src/main/java/j2n/Names.java|List.of(function + "$INODE64", function + "$1050", function)|List.of(function)|macos: stat on the JVM in its old form
+rt/SysMac.java|p.add(8 + i * 8L)|p.add(i * 8L)|macos: the program's name counts as an argument
+rt/SysMac.java|if (name.indexOf('=') >= 0) return null;||macos: a variable with = in its name
+rt/SysMac.java|Mac.exit(code)|Here.trap()|macos: the end of a program
 M
-)
+type timeout > /dev/null 2>&1 || timeout() { shift; "$@"; }          # macOS has none
 mkdir -p target; survived=0; f=; trap '[ -n "$f" ] && cp target/mutant.before "$f"' EXIT
 while IFS='|' read -r file from to what; do
-	[[ "$file|$what" =~ ${ONLY:-.} ]] || continue
-	[[ "$what" == linux:* && "$(uname)" != Linux || "$what" == windows:* && "$(uname)" == Linux ]] && continue
+	[[ -n "$file" && "$file|$what" =~ ${ONLY:-.} ]] || continue
+	[[ "$what" == linux:* && "$(uname)" != Linux || "$what" == macos:* && "$(uname)" != Darwin || "$what" == windows:* && "$(uname)" =~ Linux|Darwin ]] && continue
 	from=${from//¦/|}; to=${to//¦/|}          # ¦ stands for | in the code
 	f="src/main/java/j2llvm/$file"; cp "$f" target/mutant.before
 	FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$f"

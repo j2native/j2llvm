@@ -12,6 +12,8 @@ public class Calls {
 	@Import(name = "CFStringCreateWithCharacters", module = "CoreFoundation.framework") static native Address string(Address how, Address text, long n);
 	@Import(name = "CFStringGetCharacterAtIndex", module = "CoreFoundation.framework") static native char at(Address string, long i);
 	@Import(name = "CFRelease", module = "CoreFoundation.framework") static native void release(Address o);
+	@Import(name = "snprintf") static native int print(Address to, long n, Address how, double a, int b, float c, byte d, long e, char f, boolean g, short h, Address i);
+	@Import(name = "snprintf_l", variadic = 4) static native int print(Address to, long n, Address locale, Address how, int a, double b);
 	static abstract class Order extends Function { abstract int of(Address a, Address b); }
 	static abstract class Size extends Function { abstract long of(Address text); }
 	static abstract class Small extends Function { abstract boolean take(byte a, short b, char c, boolean d, long e, Address f); }
@@ -28,6 +30,7 @@ public class Calls {
 	@Export(name = "far_away") static double away(int a, int b) { return far(a, b); }
 	@Export(name = "another_library") static long sum(Address p, int n) { return crc(0, p, n & 1023); }
 	@Export(name = "a_framework") static int framework(Address p, int i) { var s = string(Address.fromLong(0), p, 1024); var c = at(s, i & 1023); release(s); return c; }
+	@Export(name = "any_number_of_arguments") static int any(Address p, double a, int b, float c, byte d, long e, short h) { text(p.add(1000), "%.3f %d %.2f %d %lld %d %d %d %s"); text(p.add(1100), "a text"); text(p.add(1200), "%d %e"); return print(p, 900, p.add(1000), a, b, c, d, e, (char) b, b > 0, h, p.add(1100)) * 100 + print(p.add(1300), 500, Address.fromLong(0), p.add(1200), b, a); }
 	@Export(name = "found_while_running") static long found(Address p, int n) { text(p, "strlen"); var f = find(Address.fromLong(-2), p); text(p, n > 0 ? "some" : "a longer one"); return ((Size) (Object) f).of(p); }
 	public static void main(String[] args) { System.out.println((int) scale(3, 1) + (pid() == ProcessHandle.current().pid() ? " same process" : "")); }
 }

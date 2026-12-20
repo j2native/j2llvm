@@ -18,9 +18,10 @@ abstract class Dispatch extends Builtins {
 		var out = !held ? null : into != null ? into : fresh(r.size);
 		if (held) list.add("ptr noalias " + out);
 		if (self != null) list.add("ptr " + (t.name().equals("<init>") || !object(self.t()) ? self.v() : widened(self, c.layout.room(c.flows.get(here + "this")))));
+		var dots = t.is(AccessFlag.NATIVE) ? Dots.before(t) : -1;
 		for (int k = 0; k < args.length; k++) {
 			var p = d.parameterType(k);
-			list.add(p.isPrimitive() ? t.is(AccessFlag.NATIVE) ? given(p, args[k]) : args[k].t().ll + " " + args[k].v() : "ptr " + (object(args[k].t()) ? widened(args[k], c.layout.of(p, here + k).size) : args[k].v()));
+			list.add(p.isPrimitive() ? t.is(AccessFlag.NATIVE) ? dots >= 0 && k >= dots ? behind(args[k]) : given(p, args[k]) : args[k].t().ll + " " + args[k].v() : "ptr " + (object(args[k].t()) ? widened(args[k], c.layout.of(p, here + k).size) : args[k].v()));
 		}
 		var f = t.is(AccessFlag.NATIVE) ? c.imported(t) : t.symbol(); if (!t.is(AccessFlag.NATIVE)) c.need(t, this);
 		if (held) {
@@ -30,6 +31,8 @@ abstract class Dispatch extends Builtins {
 	}
 	/** A number as C takes it. */
 	String given(ClassDesc d, Val v) { var small = c.small(d); return small == null ? v.t().ll + " " + v.v() : small + " " + let("trunc i32 " + v.v() + " to " + small.substring(0, small.indexOf(' '))); }
+	/** A number in the place of the dots in printf(format, ...). C makes a double of a float there, and an int of everything smaller. */
+	private String behind(Val v) { return v.t().ll.equals("float") ? "double " + let("fpext float " + v.v() + " to double") : v.t().ll + " " + v.v(); }
 	/** C leaves the upper bits of a small result undefined. */
 	void narrowed(ClassDesc d) { if (stack.getLast() == Ty.I32) convert(TypeKind.INT, d.equals(ConstantDescs.CD_boolean) ? TypeKind.BYTE : TypeKind.from(d)); }
 

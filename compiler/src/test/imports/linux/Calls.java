@@ -8,6 +8,8 @@ public class Calls {
 	@Import(name = "ldexpf", module = "m") static native float scaled(float a, int n);
 	@Import(name = "dlsym", module = "dl") static native Address find(Address library, Address name);
 	@Import(name = "qsort") static native void sort(Address all, long n, long size, Order by);
+	@Import(name = "snprintf") static native int print(Address to, long n, Address how, double a, int b, float c, byte d, long e, char f, boolean g, short h, Address i);
+	@Import(name = "sprintf", module = "c", variadic = 2) static native int print(Address to, Address how, int a, double b);
 	static abstract class Order extends Function { abstract int of(Address a, Address b); }
 	static abstract class Size extends Function { abstract long of(Address text); }
 	static abstract class Small extends Function { abstract boolean take(byte a, short b, char c, boolean d, long e, Address f); }
@@ -22,6 +24,7 @@ public class Calls {
 	@Export(name = "measured") static long measured(Address p, int n) { n &= 255; for (int i = 0; i < n; i++) p.add(i).putByte((byte) 'x'); p.add(n).putByte((byte) 0); return length(p); }
 	@Export(name = "scaled_by_c") static float scale(float a, int b) { return scaled(a, b % 20); }
 	@Export(name = "far_away") static double away(int a, int b) { return far(a, b); }
+	@Export(name = "any_number_of_arguments") static int any(Address p, double a, int b, float c, byte d, long e, short h) { text(p.add(1000), "%.3f %d %.2f %d %lld %d %d %d %s"); text(p.add(1100), "a text"); text(p.add(1200), "%d %e"); return print(p, 900, p.add(1000), a, b, c, d, e, (char) b, b > 0, h, p.add(1100)) * 100 + print(p.add(1300), p.add(1200), b, a); }
 	@Export(name = "found_while_running") static long found(Address p, int n) { text(p, "strlen"); var f = find(Address.fromLong(0), p); text(p, n > 0 ? "some" : "a longer one"); return ((Size) (Object) f).of(p); }
 	public static void main(String[] args) { System.out.println((int) scale(3, 1) + (pid() == ProcessHandle.current().pid() ? " same process" : "")); }
 }

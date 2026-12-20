@@ -44,7 +44,7 @@ final class Doors {
 	Entry entry(String entry) {
 		var m = exports.get(entry); if (m == null) throw new IllegalArgumentException("no method is exported as " + entry); var r = m.desc().returnType();
 		var takes = !c.target.windows() && m.desc().parameterList().equals(List.of(ConstantDescs.CD_int, ClassDesc.ofInternalName(World.ADDRESS)));
-		if (m.desc().parameterCount() > 0 && !takes || !r.equals(ConstantDescs.CD_void) && !r.equals(ConstantDescs.CD_int)) throw new IllegalArgumentException(World.dotted(m.owner()) + "." + m.name() + " cannot start a program: it must take nothing (on Linux also an int and an Address, as C's main does) and give an int or nothing");
+		if (m.desc().parameterCount() > 0 && !takes || !r.equals(ConstantDescs.CD_void) && !r.equals(ConstantDescs.CD_int)) throw new IllegalArgumentException(World.dotted(m.owner()) + "." + m.name() + " cannot start a program: it must take nothing (on Linux and macOS also an int and an Address, as C's main does) and give an int or nothing");
 		return new Entry(entry, r.equals(ConstantDescs.CD_int), takes);
 	}
 

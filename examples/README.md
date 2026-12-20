@@ -12,7 +12,7 @@ mvn package
 java -jar target/picture.jar
 ```
 
-The library is inside the jar. `mvn j2llvm:dev` builds it again whenever `Filters.java` is saved. With `<targets>` in the pom the jar carries the library for Windows and Linux, x64 and ARM64, from one build on any of them.
+The library is inside the jar. `mvn j2llvm:dev` builds it again whenever `Filters.java` is saved. With `<targets>` in the pom the jar carries the library for Windows, Linux and macOS, x64 and ARM64, from one build on any of them.
 
 ## [calculator](calculator): a small native tool
 
