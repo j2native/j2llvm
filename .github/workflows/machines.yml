@@ -24,11 +24,13 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      LC_ALL: C.UTF-8          # the tests give programs arguments that are no ASCII
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: microsoft          # one for all four: Temurin has no JDK 25 for Windows on ARM64 (December 2026)
           java-version: 25
       - name: All tests
         run: mvn -B -ntp install -Dprograms=20
@@ -38,7 +40,7 @@ jobs:
           for e in picture calculator graphics-card; do mvn -B -ntp -q -f examples/$e package; done
           java -jar examples/picture/target/picture.jar | tee picture.txt
           test "$(grep -c 'the same on the JVM' picture.txt)" = 3
-          calc=$(ls examples/calculator/target/calc examples/calculator/target/calc.exe 2>/dev/null)
+          calc=examples/calculator/target/calc; if [ "$RUNNER_OS" = Windows ]; then calc=$calc.exe; fi
           test "$($calc '2 * (3 + x)' x=4 | tr -d '\r')" = 14
           if $calc '2 * (3'; then exit 1; fi
       - name: A Linux program in an empty container
@@ -58,7 +60,7 @@ jobs:
             java -jar $jar examples/calculator/src/main/java -o out/$t/calc.bin --main calc.Calc -O z --target $t
           done
           (cd out && sha256sum */* | sed 's/ [ *]/ /') | tee same-${{ matrix.machine }}.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: same-${{ matrix.machine }}
           path: same-*.txt
@@ -68,7 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           merge-multiple: true
       - run: |

@@ -152,7 +152,7 @@ With `--heap`, or `--main` for a program with a `main(String[])`, an object is a
 | a `HashMap`, an `ArrayList` and a `StringBuilder`, 1,000 entries | **11,776 bytes** | 50,176 |
 | [jr](https://github.com/jarrunner/jr) 1.9.0, a launcher for Java apps: 117 files, 10,965 lines, unchanged | **282,112 bytes** | 678,400 |
 
-Both exes of jr have the same icon, manifest and version text. They were compared in launches with random settings, command lines and sets of installed Javas, 1,280 with a first version of the exe and 500 with this one: the same output and exit code every time. jr's own tests for downloads and updates passed as well.
+Both exes of jr have the same icon, manifest and version text. They were compared in launches with random settings, command lines and sets of installed Javas, 1,280 with a first version of the exe and 1,000 with this one: the same output and exit code every time. jr's own tests for downloads and updates passed as well.
 
 One difference got through the first round and was found a day later: a windowed app that crashed at its start showed no error window. A C program begins by telling C's library that it has a console, and a program from this compiler did not. Now it does when it uses that library on Windows, and the window is there. Signing and jr on Linux have been compared since then too, there also for ARM64 under emulation. Not tried: Windows on ARM64, macOS, and installed apps.
 
