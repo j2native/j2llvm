@@ -28,12 +28,54 @@ class Shapes {
 ```
 
 ```
-java -jar j2llvm-all.jar classes -o shapes.dll
+java -jar j2llvm-all.jar Shapes.java -o shapes.dll
 ```
 
 The library is 2,560 bytes. The loop makes an object on every turn, and the objects are nowhere to be found in the machine code: LLVM keeps them in registers, and here even works on several turns at once.
 
 **State:** an experiment that works. There are two ways to compile, chosen for a whole program: **without a heap**, for libraries and kernels, where an object is a value; and **with a heap that only grows** (`--heap`), for programs that run and end, with strings, arrays, lists, `null` and `catch`. What it cannot compile it refuses, instead of guessing. The compiler runs on Windows and Linux, and builds for both from either; see [Not there yet](#not-there-yet).
+
+## Five minutes
+
+You need JDK 25 and Maven, on Windows or Linux. LLVM comes by itself the first time, 34 MB on Windows and 84 MB on Linux. Version 0.1 is not on Maven Central yet, so j2llvm is built once:
+
+```
+git clone https://github.com/j2native/j2llvm
+cd j2llvm
+mvn install -DskipTests
+cd examples/picture
+mvn package
+java -jar target/picture.jar
+```
+
+This is an ordinary Java program. Its inner loop, the class [`Filters`](examples/picture/src/main/java/picture/Filters.java), was compiled to a native library of 3.5 KB, which lies inside the jar. The method that is called from outside has a name for it:
+
+```java
+@Export(name = "apply") static long apply(Address pixels, int count, int which, int strength) { ... }
+```
+
+The plugin wrote a class `FiltersNative` beside it, with the same methods and the same types, and that is what the rest of the program calls:
+
+```java
+long sum = FiltersNative.apply(picture, width * height, 0, 40);          // picture is a MemorySegment
+```
+
+The program also calls `Filters.apply` itself, on the JVM, and compares. That is how such code is tested and debugged: it is Java, and it stays Java.
+
+**In a project of your own** this is all the pom needs, beside the dependency on `io.github.j2native:j2n` for `@Export` and `Address`:
+
+```xml
+<plugin>
+    <groupId>io.github.j2native</groupId>
+    <artifactId>j2llvm-maven-plugin</artifactId>
+    <version>0.1-SNAPSHOT</version>
+    <executions><execution><goals><goal>build</goal></goals></execution></executions>
+</plugin>
+```
+
+`mvn j2llvm:dev` stays, and builds the library again a moment after a file is saved. The other two [examples](examples) are a small native tool and a program that computes on the graphics card.
+
+## What is where
 
 - [Goals](#goals) · [The short answer: against C and Rust](#the-short-answer-against-c-and-rust) · [Objects without a heap](#objects-without-a-heap) · [With a heap](#with-a-heap) · [The experiments](#the-experiments) · [C, Rust and this, side by side](#c-rust-and-this-side-by-side) · [What the experiments caught](#what-the-experiments-caught) · [Not there yet](#not-there-yet) · [Use it](#use-it) · [How it works](#how-it-works)
 
@@ -181,7 +223,7 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - Objects: 166 programs, 139,440 calls, no difference. 34 more were refused, because an object would have held itself.
 - Programs with a heap: 70 programs, 58,800 calls, no difference. Objects that change under several names, `null`, arrays, lists, maps, strings, static fields, and exceptions of every kind, thrown and caught.
 - One program for each feature (12, and 5 more that need a heap; the 12 run in both modes), one for C functions called by their address, one for each kind of refusal (18, with the exact line and rule), and 19 programs that must stop with Java's exception at Java's line.
-- **The tests are tested.** [`mutants.sh`](src/test/mutants.sh) plants 62 faults in the compiler and in `tjdk`, one at a time. All 62 are noticed. Of the 30 in what the heap brought it was 25 at first; the other five showed holes in the tests. In the first version of the tests it was 12 of 19, see below.
+- **The tests are tested.** [`mutants.sh`](compiler/src/test/mutants.sh) plants 62 faults in the compiler and in `tjdk`, one at a time. All 62 are noticed. Of the 30 in what the heap brought it was 25 at first; the other five showed holes in the tests. In the first version of the tests it was 12 of 19, see below.
 
 ### 6. Other systems
 
@@ -230,25 +272,32 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 
 ## Use it
 
-Needs JDK 25, on Windows x64 or on Linux. `Address`, `@Export`, `@Import` and `Function` are in the package `j2n`, a jar of 22 KB for javac and the JVM. Their names and the idea come from [TeaVM](https://teavm.org), and sources that use TeaVM's own `org.teavm.interop` compile as well, so one source can build with both.
+`Address`, `@Export`, `@Import` and `Function` are in the package `j2n`, a jar of its own with no dependencies, for javac and the JVM. Their names and the idea come from [TeaVM](https://teavm.org), and sources that use TeaVM's own `org.teavm.interop` compile as well, so one source can build with both.
+
+### With Maven
+
+`j2llvm:build` runs before the project is compiled. It takes the methods marked `@Export` in the project's sources and everything they use, builds the library into the project's classes, at `native/windows-x64/name.dll`, and adds the bindings to the sources. So one module can hold both sides. Classes of other jars come along when the native part uses them. Settings go into `<configuration>`:
+
+- `name`: what the library or program is called, by default the project's `artifactId`.
+- `targets`: `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, one or several, whatever system this is. By default the one it runs on.
+- `main`: a class with `main(String[])`. The result is then a program, in `target`, with a heap. `entry` names an exported method instead, for a program without one.
+- `level` (0 to 3, `s`, `z`), `cpu`, `heap`, `messages`, `link`, `bindings`, `sources`, `skip`: as on the command line.
+
+### On the command line
 
 ```
-git clone https://github.com/j2native/j2llvm && cd j2llvm
-mvn package -DskipTests
-java -jar target/j2llvm-0.1-SNAPSHOT-all.jar src -o my.dll --bindings generated
+java -jar compiler/target/j2llvm-0.1-SNAPSHOT-all.jar src -o my.dll --bindings generated
 ```
 
-The compiler takes Java sources, a file or a folder, or class files. From a folder it compiles the classes with exported methods and what they use, so the rest of the project may call this very library.
+The compiler takes Java sources, a file or a folder, or class files. From a folder it compiles the classes with exported methods and what they use, so the rest of the project may call this very library. With `--watch` it stays, and builds again when a file is saved, in about 0.2 seconds for a small library; the first time takes one to two seconds.
 
-**From the JVM** the library is called through the classes that `--bindings` writes. For `Shapes` that is `ShapesNative`, with the same methods and the same types, so a wrong call does not compile:
+### Calling the library from the JVM
 
-```java
-long sum = ShapesNative.sum(20_000_000);          // an Address parameter takes a MemorySegment
-```
+The bindings need the jar `j2n`. They find the library in the folders of `-Dj2n.path`, or on the class path at `native/windows-x64/my.dll`, also inside a jar; then it is copied to `~/j2native/libraries` first. A library that was made from other sources than its bindings is refused when it is loaded.
 
-It needs the small jar `j2n`, and finds the library in the folders of `-Dj2n.path` or on the class path, at `native/windows-x64/my.dll`, also inside a jar. A library that was made from other sources than its bindings is refused when it is loaded.
+A call is a plain downcall of the Foreign Function and Memory API. An exception in the library cannot come back to the JVM: without a handler of its own it ends the process, with its message. A library with a heap may be used by one thread at a time.
 
-**While you work** add `--watch`: the compiler stays, and builds again a moment after a file is saved, in about 0.2 seconds for a small library.
+### Details
 
 The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`, and checks them against a SHA-256 in the source: on Windows six files, 34 MB, on Linux the whole release, 84 MB (`tar` and `xz` open it).
 
@@ -259,7 +308,7 @@ The first run fetches LLVM and its linker from the [llvm-mingw](https://github.c
 - An `Address` is a number, so `a == b` and `a == null` are refused; on the JVM they would ask about a Java object. Compare with `toLong()`. Sources with TeaVM's names keep TeaVM's meaning.
 - `--target` builds for Windows or Linux, x64 or ARM64; `--cpu` names the processor; `-O` sets how hard LLVM works, `s` and `z` for size instead of speed; `--heap` chooses the heap; `--main` makes a program from a class with a `main`, `--entry` one that starts at an exported method (without a heap; on Linux the method may take an `int` and an `Address`, as C's `main` does); `--keep` leaves LLVM's text and the assembly beside the result.
 
-`mvn test` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
+`mvn install` runs the tests, more random programs with `-Dprograms=200 -Dseed=1`. `bash bench/run.sh` builds and times everything in the tables above except the speech kernels and the audit of 336 runs. Those two live in a TeaVM fork, because they compare with TeaVM as well: [`kernel-whisper/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-whisper/run.sh) and [`kernel-yuv/run.sh`](https://github.com/j2native/teavm/blob/experiment/no-gc/kernel-yuv/run.sh). Set `J2LLVM` to the path of this compiler's `-all.jar`, and they add its column.
 
 ## How it works
 

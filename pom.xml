@@ -2,10 +2,11 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.j2native</groupId>
-    <artifactId>j2llvm</artifactId>
+    <artifactId>j2llvm-parent</artifactId>
     <version>0.1-SNAPSHOT</version>
-    <name>j2llvm</name>
-    <description>Java class files to small native libraries and programs, through LLVM loaded in the JVM: no C compiler, no collector, no runtime.</description>
+    <packaging>pom</packaging>
+    <name>j2llvm-parent</name>
+    <description>j2llvm: Java class files to small native libraries and programs, through LLVM loaded in the JVM.</description>
     <url>https://github.com/j2native/j2llvm</url>
     <licenses>
         <license>
@@ -14,46 +15,113 @@
             <distribution>repo</distribution>
         </license>
     </licenses>
+    <developers>
+        <developer>
+            <id>j2native</id>
+            <name>Ivan Velikanov</name>
+            <email>ivan.velikanov.dev@gmail.com</email>
+            <url>https://github.com/j2native</url>
+        </developer>
+    </developers>
+    <scm>
+        <connection>scm:git:git://github.com/j2native/j2llvm.git</connection>
+        <developerConnection>scm:git:ssh://github.com:j2native/j2llvm.git</developerConnection>
+        <url>https://github.com/j2native/j2llvm</url>
+    </scm>
+
+    <modules>
+        <module>j2n</module>
+        <module>compiler</module>
+        <module>maven-plugin</module>
+    </modules>
+
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <main.class>j2llvm.Main</main.class>
+        <!-- two builds of the same sources give the same jars -->
+        <project.build.outputTimestamp>2026-12-20T00:00:00Z</project.build.outputTimestamp>
+        <!-- where LICENSE and NOTICE are, seen from a module -->
+        <root>${project.basedir}/..</root>
     </properties>
-    <dependencies>
-        <dependency><groupId>info.picocli</groupId><artifactId>picocli</artifactId><version>4.7.7</version></dependency>
-        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.13.4</version><scope>test</scope></dependency>
-    </dependencies>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency><groupId>io.github.j2native</groupId><artifactId>j2n</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>io.github.j2native</groupId><artifactId>j2llvm</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.13.4</version><scope>test</scope></dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.14.1</version>
-                <configuration><proc>none</proc></configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-jar-plugin</artifactId>
-                <version>3.4.2</version>
-                <!-- what a program needs to be compiled by javac and to run on the JVM: the names, and nothing of the compiler -->
-                <executions><execution><id>j2n</id><phase>package</phase><goals><goal>jar</goal></goals><configuration><classifier>j2n</classifier><includes><include>j2n/**</include></includes></configuration></execution></executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.4</version>
-                <configuration><argLine>-Xmx768m --enable-native-access=ALL-UNNAMED</argLine></configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.6.2</version>
-                <executions><execution><phase>package</phase><goals><goal>shade</goal></goals><configuration>
-                    <shadedArtifactAttached>true</shadedArtifactAttached><shadedClassifierName>all</shadedClassifierName>
-                    <filters><filter><artifact>*:*</artifact><excludes><exclude>META-INF/*.SF</exclude><exclude>META-INF/*.DSA</exclude><exclude>META-INF/*.RSA</exclude><exclude>module-info.class</exclude></excludes></filter></filters>
-                    <transformers><transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer"><mainClass>${main.class}</mainClass><manifestEntries><Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access></manifestEntries></transformer></transformers>
-                </configuration></execution></executions>
-            </plugin>
-        </plugins>
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource><directory>${root}</directory><targetPath>META-INF</targetPath><includes><include>LICENSE</include><include>NOTICE</include></includes></resource>
+        </resources>
+        <pluginManagement>
+            <plugins>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-clean-plugin</artifactId><version>3.5.0</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-install-plugin</artifactId><version>3.1.4</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-deploy-plugin</artifactId><version>3.1.4</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version><configuration><proc>none</proc></configuration></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-shade-plugin</artifactId><version>3.6.2</version></plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.4</version>
+                    <configuration><argLine>-Xmx768m --enable-native-access=ALL-UNNAMED</argLine></configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
     </build>
+
+    <!-- A release: Maven 3 only, never Maven 4, whose central-publishing binding uploads nothing and still says BUILD SUCCESS.
+           mvn clean deploy -Dorg.name=j2native                          publishes
+           mvn clean deploy -Dorg.name=j2native -DskipPublishing=true    makes and signs everything, and publishes nothing -->
+    <profiles>
+        <profile>
+            <id>release</id>
+            <activation><property><name>org.name</name></property></activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <version>3.3.1</version>
+                        <executions><execution><id>attach-sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <version>3.12.0</version>
+                        <configuration><doclint>none</doclint><additionalOptions>--no-fonts</additionalOptions></configuration>
+                        <executions><execution><id>attach-javadocs</id><goals><goal>jar</goal></goals></execution></executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions><execution><id>sign-artifacts</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions>
+                        <configuration>
+                            <keyname>${org.gpg.keyname}</keyname>
+                            <passphrase>${org.gpg.passphrase}</passphrase>
+                            <gpgArguments><arg>--pinentry-mode</arg><arg>loopback</arg></gpgArguments>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.9.0</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>${org.publishing.server.id}</publishingServerId>
+                            <autoPublish>true</autoPublish>
+                            <waitUntil>published</waitUntil>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

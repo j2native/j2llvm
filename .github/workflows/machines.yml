@@ -1,0 +1,76 @@
+# Purpose: j2llvm on machines that are not the author's: Windows and Linux, each on x64 and on real ARM64. All tests run there, the examples are built with
+#   the Maven plugin and run, a Linux program is started in an empty container, and the four machines have to make the same files, byte for byte.
+# Trigger: by hand, or a push to a branch ci-**. It publishes nothing and keeps nothing but four short lists of checksums, for one day.
+# Expected minutes: estimated 10 for each machine; not measured yet.
+# see guidelines.ci-actions.md
+name: machines
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci-**']
+permissions:
+  contents: read
+concurrency:
+  group: machines-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [windows-2025, ubuntu-24.04, windows-11-arm, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: All tests
+        run: mvn -B -ntp install -Dprograms=20
+      - name: The examples
+        run: |
+          set -e
+          for e in picture calculator graphics-card; do mvn -B -ntp -q -f examples/$e package; done
+          java -jar examples/picture/target/picture.jar | tee picture.txt
+          test "$(grep -c 'the same on the JVM' picture.txt)" = 3
+          calc=$(ls examples/calculator/target/calc examples/calculator/target/calc.exe 2>/dev/null)
+          test "$($calc '2 * (3 + x)' x=4 | tr -d '\r')" = 14
+          if $calc '2 * (3'; then exit 1; fi
+      - name: A Linux program in an empty container
+        if: runner.os == 'Linux'
+        run: |
+          set -e
+          mkdir empty; cp examples/calculator/target/calc empty/
+          printf 'FROM scratch\nCOPY calc /calc\nENTRYPOINT ["/calc"]\n' > empty/Dockerfile
+          docker build -q -t calc empty
+          test "$(docker run --rm calc '6 * 7')" = 42
+      - name: The same files as everywhere
+        run: |
+          set -e
+          jar=$(ls compiler/target/j2llvm-*-all.jar)
+          for t in windows-x64 windows-arm64 linux-x64 linux-arm64; do
+            java -jar $jar bench/shapes/Shapes.java -o out/$t/shapes.lib --target $t
+            java -jar $jar examples/calculator/src/main/java -o out/$t/calc.bin --main calc.Calc -O z --target $t
+          done
+          (cd out && sha256sum */* | tr -d '*') | tee same-${{ matrix.machine }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: same-${{ matrix.machine }}
+          path: same-*.txt
+          retention-days: 1
+  same:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          cat same-ubuntu-24.04.txt
+          for f in same-*.txt; do diff same-ubuntu-24.04.txt $f; done

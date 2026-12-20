@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.example</groupId>
+    <artifactId>graphics-card</artifactId>
+    <version>1.0</version>
+    <description>Two matrices multiplied on the graphics card through Direct3D 11, without a line of C</description>
+    <properties>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <j2llvm.version>0.1-SNAPSHOT</j2llvm.version>
+    </properties>
+    <dependencies>
+        <dependency><groupId>io.github.j2native</groupId><artifactId>j2n</artifactId><version>${j2llvm.version}</version></dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>io.github.j2native</groupId>
+                <artifactId>j2llvm-maven-plugin</artifactId>
+                <version>${j2llvm.version}</version>
+                <configuration>
+                    <main>gpu.Gpu</main>
+                    <level>z</level>
+                    <targets><target>windows-x64</target></targets>
+                </configuration>
+                <executions><execution><goals><goal>build</goal></goals></execution></executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

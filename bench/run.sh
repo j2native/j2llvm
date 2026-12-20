@@ -7,8 +7,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"; CC=${CC:-clang}; RUSTC=${RUSTC:-rustc}; ROUNDS=${ROUNDS:-100}
 win() { cygpath -w "$1"; }
-interop=$(win "${J2N:-$(ls ../target/j2llvm-*-j2n.jar)}")
-out=../target/bench; rm -rf "$out"; mkdir -p "$out"; jar=$(win "$(ls ../target/j2llvm-*-all.jar)")
+interop=$(win "${J2N:-$(ls ../j2n/target/j2n-*.jar)}")
+out=../target/bench; rm -rf "$out"; mkdir -p "$out"; jar=$(win "$(ls ../compiler/target/j2llvm-*-all.jar)")
 ms() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
 built() { printf '%-28s %8s bytes %6s ms\n' "$1" "$(wc -c < "$out/$2")" "$3"; }
 rust() { "$RUSTC" --edition 2021 --target x86_64-pc-windows-gnullvm -C opt-level=3 -C panic=abort -C strip=symbols "$@"; }

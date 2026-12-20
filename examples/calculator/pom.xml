@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.example</groupId>
+    <artifactId>calculator</artifactId>
+    <version>1.0</version>
+    <description>A native command-line tool with strings, records, a map and exceptions</description>
+    <properties>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <j2llvm.version>0.1-SNAPSHOT</j2llvm.version>
+    </properties>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>io.github.j2native</groupId>
+                <artifactId>j2llvm-maven-plugin</artifactId>
+                <version>${j2llvm.version}</version>
+                <configuration>
+                    <main>calc.Calc</main>
+                    <name>calc</name>
+                    <level>z</level>
+                </configuration>
+                <executions><execution><goals><goal>build</goal></goals></execution></executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
