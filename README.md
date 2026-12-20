@@ -152,7 +152,9 @@ With `--heap`, or `--main` for a program with a `main(String[])`, an object is a
 | a `HashMap`, an `ArrayList` and a `StringBuilder`, 1,000 entries | **11,776 bytes** | 50,176 |
 | [jr](https://github.com/jarrunner/jr) 1.9.0, a launcher for Java apps: 117 files, 10,965 lines, unchanged | **281,600 bytes** | 678,400 |
 
-Both exes of jr have the same icon, manifest and version text. They were compared in 1,280 launches with random settings, command lines and sets of installed Javas: the same output and exit code every time. jr's own tests for downloads and updates pass as well. Not tried: ARM64, Linux, macOS, signing, and installed apps.
+Both exes of jr have the same icon, manifest and version text. They were compared in 1,280 launches with random settings, command lines and sets of installed Javas: the same output and exit code every time. jr's own tests for downloads and updates pass as well.
+
+One difference got through all of that and was found a day later: a windowed app that crashed at its start showed no error window. A C program begins by telling C's library that it has a console, and a program from this compiler did not. Now it does when it uses that library on Windows, and a test holds it. Signing and jr on Linux have been compared since then too, there also for ARM64 under emulation. Not tried: Windows on ARM64, macOS, and installed apps.
 
 Two things beside the Java source are needed for that exe. jr calls functions of C's library (`fopen`, `fputs`, `time`), so it is linked with Windows' own `msvcrt.dll`, where TeaVM's build brings a C runtime along. And one Windows function takes a structure by value, which `@Import` cannot express, so jr has a C macro for it; here it is a C file of three lines, compiled with clang. A program that does not ask for such things needs neither.
 
@@ -225,13 +227,16 @@ Rust was not measured on these. Inferred: on the eight lanes it should stand whe
 - One program for each feature (12, and 5 more that need a heap; the 12 run in both modes), one for C functions called by their address, one for each kind of refusal (18, with the exact line and rule), and 19 programs that must stop with Java's exception at Java's line.
 - Whole programs, started by `java` and natively with the same command lines and variables of the environment: the same output and exit code. Bytes that are no UTF-8 become the same characters as in the JDK, tried with 200,000 random pieces.
 - The bindings: calls with every type give what the JVM gives, and eleven wrong calls do not compile.
-- **The tests are tested.** [`mutants.sh`](compiler/src/test/mutants.sh) plants 62 faults in the compiler and in `tjdk`, one at a time. All 62 are noticed. Of the 30 in what the heap brought it was 25 at first; the other five showed holes in the tests. In the first version of the tests it was 12 of 19, see below.
+- **The tests are tested.** [`mutants.sh`](compiler/src/test/mutants.sh) plants 94 faults in the compiler, in `tjdk`, in the bindings and in the plugin, one at a time, some of them only on Windows or only on Linux. All are noticed now. At first it was 12 of 19, see below, and 25 of the 30 in what the heap brought; the others showed holes in the tests. In the newest part two showed holes, and two showed code that nothing needed, which is gone.
 
 ### 6. Other systems
 
 The Linux x64 library, built on Windows from the same class files, gives the same pixels and the same sums under WSL, and stops with the same messages. The compiler runs on Linux too, and all of its tests pass there.
 
-**A program for Linux that calls no C function needs nothing from the system but the kernel:** one file, no C library, no loader, so it runs on any distribution and in an empty container. A program that prints its arguments and two variables of the environment is 7 KB. One that does call C functions is started by C's own start-up code and shares its output with it. Either can be built on Windows, where there is no Linux library to link with: the names of the GNU C library are known to the compiler, and a misspelt one is found while linking. Among the tests is a launcher without a heap that loads the JVM into its own process and runs a Java app there. One library, built there and on Windows for all four targets, came out the same, byte for byte, and the Windows one built on Linux gives the right results on Windows. The random programs of experiment 5 pass on Linux as well. Libraries for ARM64 (Linux and Windows) are built, but have never been run.
+**A program for Linux that calls no C function needs nothing from the system but the kernel:** one file, no C library, no loader, so it runs on any distribution and in an empty container. A program that prints its arguments and two variables of the environment is 7 KB. One that does call C functions is started by C's own start-up code and shares its output with it. Either can be built on Windows, where there is no Linux library to link with: the names of the GNU C library are known to the compiler, and a misspelt one is found while linking.
+
+**The oldest Linux** for a program or library that calls C functions is one with glibc 2.17, of 2012, whatever it was built on. Only a function that came later asks for the version it came with. A program with files, a library opened while it runs, a thread that calls back, and C's own `environ` and `stdout` runs on CentOS 7, on x64 and, under emulation, on ARM64.
+ Among the tests is a launcher without a heap that loads the JVM into its own process and runs a Java app there. One library, built there and on Windows for all four targets, came out the same, byte for byte, and the Windows one built on Linux gives the right results on Windows. The random programs of experiment 5 pass on Linux as well. On a real ARM64 processor nothing has been run yet, only Linux programs under emulation.
 
 ## C, Rust and this, side by side
 
@@ -269,7 +274,7 @@ Plainly: **Rust gives more.** It frees memory, has a real library, safe slices a
 - **A value that holds a function that again holds such a value** is refused even when the nesting would end: the compiler knows which classes reach a field, not how deep.
 - **`Math.sin`, `exp`, `log` and their like** outside of tables computed at compile time.
 - **Functions of C that take any number of arguments,** such as `printf`, are called as if they took exactly those named in the `@Import`. Whole numbers arrive, floats do not on Windows.
-- **macOS,** as a system to run on and to build for. ARM64 output has never been run.
+- **macOS,** as a system to run on and to build for. Output for ARM64 has not been run on a real ARM64 machine, and for Windows not at all.
 - **No release** yet: build it once, as at the top of this page.
 
 ## Use it
@@ -306,7 +311,7 @@ A call is a plain downcall of the Foreign Function and Memory API. An exception 
 The first run fetches LLVM and its linker from the [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release into `~/j2native/j2llvm`, and checks them against a SHA-256 in the source: on Windows six files, 34 MB, on Linux the whole release, 84 MB (`tar` and `xz` open it).
 
 - `@Export(name = "x")` makes a static method a C function. Its parameters and result are numbers and `Address`, which is a C pointer.
-- `@Import(name = "x", module = "m")` calls a C function of the library `m`, which needs no header and no import library, also when it is built on another system. Without a module it is one of `kernel32.dll`, or of C's own library on Linux. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
+- `@Import(name = "x", module = "m")` calls a C function of the library `m`, which needs no header and no import library, also when it is built on another system. Without a module it is one of `kernel32.dll`, or of C's own libraries on Linux, `dlopen` and `pthread_create` among them. Bindings are generated from C headers with [jextract-teavm](https://github.com/jarrunner/jextract), not typed by hand.
 - A C function that is found while the program runs (`GetProcAddress`, `dlsym`) is called through its address. An abstract class that extends TeaVM's `Function` says how, `abstract class AddFn extends Function { abstract int call(int a, int b); }`, and `((AddFn) (Object) address).call(1, 2)` calls it. An address of 0 stops with a NullPointerException. The other way round, `Function.get(MyFn.class, MyClass.class, "method")` is a static Java method as a C function, for C code that calls back.
 - **On the JVM** the same classes run without an agent: `Address` is written on the Foreign Function and Memory API. A program that calls C functions (`@Import`, `Function`) is started with `-Djava.system.class.loader=j2n.Loader`, which gives those methods a body while their classes are loaded. The library of a function is named with `@Import(module = "user32")` or `-Dj2n.libraries=user32;gdi32`.
 - An `Address` is a number, so `a == b` and `a == null` are refused; on the JVM they would ask about a Java object. Compare with `toLong()`. Sources with TeaVM's names keep TeaVM's meaning.

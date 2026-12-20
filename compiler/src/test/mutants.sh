@@ -86,7 +86,14 @@ Watch.java|used.get().isEmpty() ¦¦ used.get().contains(f)) return true;|true) 
 Sources.java|program.add(in.readAllBytes()); taken.add(c);|program.add(in.readAllBytes());|what a library of Java exports is exported once more
 ../../../../../maven-plugin/src/main/java/j2llvm/maven/Settings.java|(several ? "-" + t.title() : "")|""|plugin: programs for two systems under one name
 ../../../../../maven-plugin/src/main/java/j2llvm/maven/DevMojo.java|places(), () -> used,|places(), () -> Set.of(),|plugin: a build for a file that does not belong to the library
-Stub.java|if (!module.isEmpty())|if (false)|the library that an @Import names
+Stub.java|if (!file.isEmpty() &&|if (false &&|the library that an @Import names
+Stub.java|h = (h ^ high >>> 24) & ~high;|h = h & ~high;|linux: the version of a function of C is not found
+Stub.java|return switch (n) {|if (true) return name; return switch (n) {|linux: a program with a place of its own for environ sees an empty one
+Brought.java|(t.arm() ? 0 : 1)|(t.arm() ? 0 : 3)|linux: stat with the wrong number for its form
+Stub.java|.filter(v -> !v.isEmpty()).distinct()|.filter(v -> false).distinct()|a program that says nothing of the versions it needs
+Start.java|l.equals("ucrtbase.dll")|false|windows: C's library does not know that the program has a console
+Start.java|l.startsWith("api-ms-win-crt-")|false|windows: the same, under its other names
+Support.java|b.getInt(p + 12) != 0; p += 20|b.getInt(p + 12) != 0; p += 40|windows: every second library of a program is overlooked
 Doors.java|m.desc().parameterCount() > 0 && !takes|false|a program that starts at a method with parameters
 rt/SysLinux.java|p.add(16 + i|p.add(8 + i|linux: the program's name counts as an argument
 rt/SysLinux.java|&& at.getByte() == '='|&& at.getByte() != 0|linux: a variable whose name only begins the same

@@ -14,14 +14,20 @@ final class Linking implements AutoCloseable {
 	void keep(String end, byte[] content) throws IOException { Files.write(out.resolveSibling(out.getFileName() + end), content); }
 
 	void run(Doors.Entry first, Map<String, String> modules) throws IOException {
-		var made = folder.resolve(out.getFileName()); var t = b.target; var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "gnu", "-m", t.emulation, "-s", "--gc-sections", "-o", made.toString())); if (first == null) all.add("--shared");
-		if (t.windows()) all.addAll(first == null ? List.of("-e", "DllMain", "--no-insert-timestamp") : List.of("-e", first.gives() ? first.name() : Start.BEGIN, "--subsystem", "console", "--no-insert-timestamp"));
-		else all.addAll(first == null ? List.of("-z", "defs") : c ? List.of("-pie", "--dynamic-linker", t.loader()) : List.of("-static"));
-		all.addAll(objects); for (var l : b.libraries) all.add(l.toString());
-		if (t.windows()) windows(all, modules); else if (c) { all.add("--as-needed"); for (var s : Stub.of(t, modules).entrySet()) all.add(file(s.getKey(), s.getValue())); }
-		var p = new ProcessBuilder(all).redirectErrorStream(true).start(); var said = new String(p.getInputStream().readAllBytes()).replace(folder + File.separator, "");
-		try { if (p.waitFor() != 0) throw new IOException("linking failed: " + said); } catch (InterruptedException e) { throw new InterruptedIOException(); }
+		var begin = first == null ? null : first.gives() ? first.name() : Start.BEGIN; var made = link(begin, modules);
+		if (b.target.windows() && first != null) {          // only what was linked tells whether C's library is in use: then once more, and C hears of it
+			var told = Start.told(Support.libraries(Files.readAllBytes(made))); if (!told.isEmpty()) { objects.add(file("c.o", b.object(tools, Start.withC(b.target, begin, told.keySet()), false))); for (var f : told.entrySet()) objects.add(file(f.getKey() + ".a", ImportLibrary.of(b.target, f.getValue(), List.of(f.getKey())))); made = link(Start.WITH_C, modules); }
+		}
 		put(made);
+	}
+	private Path link(String begin, Map<String, String> modules) throws IOException {
+		var made = folder.resolve(out.getFileName()); var t = b.target; var library = begin == null; var all = new ArrayList<>(List.of(tools.linker().toString(), "-flavor", "gnu", "-m", t.emulation, "-s", "--gc-sections", "-o", made.toString())); if (library) all.add("--shared");
+		if (t.windows()) all.addAll(library ? List.of("-e", "DllMain", "--no-insert-timestamp") : List.of("-e", begin, "--subsystem", "console", "--no-insert-timestamp"));
+		else all.addAll(library ? List.of("-z", "defs") : c ? List.of("-pie", "--dynamic-linker", t.loader()) : List.of("-static"));
+		all.addAll(objects); for (var l : b.libraries) all.add(l.toString());
+		if (t.windows()) windows(all, modules); else if (c) { all.addAll(List.of("--start-lib", file("brought.o", b.object(tools, Brought.text(t), false)), "--end-lib", "--as-needed")); for (var s : Stub.of(t, modules).entrySet()) all.add(file(s.getKey(), s.getValue())); }
+		var p = new ProcessBuilder(all).redirectErrorStream(true).start(); var said = new String(p.getInputStream().readAllBytes()).replace(folder + File.separator, "");
+		try { if (p.waitFor() != 0) throw new IOException("linking failed: " + said); } catch (InterruptedException e) { throw new InterruptedIOException(); } return made;
 	}
 	/** The libraries that the @Import methods name, and kernel32 always. On Windows itself the real ones tell the linker which functions they have. */
 	private void windows(List<String> all, Map<String, String> modules) throws IOException {

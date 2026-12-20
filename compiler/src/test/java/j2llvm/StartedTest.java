@@ -24,7 +24,7 @@ class StartedTest {
 		for (int i = 0; i < 12; i++) lines.add(IntStream.range(0, r.nextInt(12)).mapToObj(_ -> r.ints(r.nextInt(6), 0, 9).mapToObj(k -> List.of("a", " ", "\\", "\t", "\u00fc", "\u20ac", "\ud83d\ude80", "z", "'").get(k)).collect(Collectors.joining())).toList());
 		for (var args : lines) {
 			var theirs = new ArrayList<>(List.of(java, "-XX:TieredStopAtLevel=1", "-cp", exe.resolveSibling("classes").toString(), "Started")); theirs.addAll(args); var mine = new ArrayList<>(List.of(exe.toString())); mine.addAll(args);
-			var told = new Said(args.isEmpty() ? 0 : args.getFirst().equals("exit") ? Integer.parseInt(args.get(1)) : args.getFirst().equals("fail") ? 1 : 0, args.size() + "\n" + Stream.concat(args.stream(), Stream.of("a value", "", "\u00e9 \ud83d\ude00 \u4e2d", null, "x=y=z", null, null, null)).map(StartedTest::shown).collect(Collectors.joining()));
+			var told = new Said(args.isEmpty() ? 0 : args.getFirst().equals("exit") ? Integer.parseInt(args.get(1)) : args.getFirst().equals("fail") ? 1 : 0, args.size() + "\n0.30000000000000004 0.33333334 5\n1.0E21\n-0.0\nok\ntrue\nnull\n" + Stream.concat(args.stream(), Stream.of("a value", "", "\u00e9 \ud83d\ude00 \u4e2d", null, "x=y=z", null, null, null)).map(StartedTest::shown).collect(Collectors.joining()));
 			var b = run(more, mine); if (!told.equals(b)) bad.add(args + ": wanted " + told + ", native says " + b); if (!args.stream().allMatch(code::canEncode)) continue;          // the JVM on Windows loses what its code page has no place for
 			var a = run(more, theirs); if (!a.equals(b)) bad.add(args + ": the JVM says " + a + ", native says " + b);
 		}
@@ -53,6 +53,16 @@ class StartedTest {
 		assertEquals("from Java, one\nnull\nfrom C, 2\nnew\nC calls Java at the end\n", run(Map.of(), List.of(exe.toString(), "one", "two")).out());
 	}
 
+	/** What a C compiler would make of "extern char **environ; extern FILE *stdout;" and two functions that use them, each in the way that needs the most of the linker. */
+	static Path data(Target t, Path folder) throws IOException {
+		var ir = "target triple = \"" + t.triple + "\"\n@environ = external dso_local global ptr\n@stdout = external dso_local global ptr\ndeclare i32 @fputs(ptr, ptr)\ndefine ptr @variables() {\n  %r = load ptr, ptr @environ\n  ret ptr %r\n}\ndefine i32 @say(ptr %s) {\n  %f = load ptr, ptr @stdout\n  %r = call i32 @fputs(ptr %s, ptr %f)\n  ret i32 %r\n}\n";
+		var f = Files.createDirectories(folder).resolve("data.o"); Files.write(f, Llvm.compile(Toolchain.get(System.err).llvm(), ir, t, t.cpu, "default<O2>", false)); return f;
+	}
+	@Test @EnabledOnOs(OS.LINUX) void ages() throws Exception {
+		var exe = program("Ages", Path.of("src/test/imports/linux/Ages.java"), data(Target.host(), Path.of("target", "ages"))); var file = exe.resolveSibling("file"); Files.write(file, new byte[12345]);
+		assertEquals(new Said(0, "0:12345 0:12345 0:12345 0:12345\n0 0:0 0\n27.0\n0 42 0\n1\nC's own output\n"), run(Map.of("J2N", "x"), List.of(exe.toString(), file.toString())));
+	}
+
 	/** The JVM inside a native program: what it runs sees the same as when java starts it. */
 	@Test @EnabledOnOs(OS.LINUX) void launcher() throws Exception {
 		var app = program("Started", Path.of("src/test/started/Started.java")).resolveSibling("classes"); var classes = Twice.javac(Path.of("target", "launch").toAbsolutePath(), Map.of("Launch.java", Files.readString(Path.of("src/test/imports/linux/Launch.java"))));
@@ -62,6 +72,21 @@ class StartedTest {
 			assertEquals(run(Map.of("J2N_PLAIN", "x"), theirs), run(Map.of("J2N_PLAIN", "x"), mine));
 		}
 		assertEquals(100, run(Map.of(), List.of(exe.toString(), "/none", "a", "b")).code()); assertEquals(102, run(Map.of(), List.of(exe.toString(), java.resolve("lib/server/libjvm.so").toString(), "a", "No.Such")).code());
+	}
+
+	/** C's library on Windows, under each of its names: what it holds back is not lost, and what it sends elsewhere takes Java's output along. */
+	@Test @EnabledOnOs(OS.WINDOWS) void withCOnWindows() throws Exception {
+		var source = Files.readString(Path.of("src/test/imports/windows/Talks.java")); var folder = Files.createDirectories(Path.of("target", "talks").toAbsolutePath());
+		for (var library : List.of("ucrtbase", "msvcrt", "api-ms-win-crt")) {
+			var s = library.startsWith("api") ? source.replaceAll("(name = \"(_?\\w+)\", module = )\"ucrtbase\"", "$1\"api-ms-win-crt-$2-l1-1-0\"").replace("crt-puts-", "crt-stdio-").replace("crt-malloc-", "crt-heap-").replace("crt-_open-", "crt-stdio-").replace("crt-_dup2-", "crt-stdio-") : source.replace("ucrtbase", library);
+			var f = folder.resolve("Talks.java"); Files.writeString(f, s); var exe = program("Talks", f); assertEquals(new Said(0, "from C\n"), run(Map.of(), List.of(exe.toString())), library); assertEquals(new Said(3, "from C\n"), run(Map.of(), List.of(exe.toString(), "exit")), library);
+			var file = folder.resolve(library + ".txt"); Files.deleteIfExists(file); assertEquals(new Said(0, "from Java, before\n"), run(Map.of(), List.of(exe.toString(), file.toString())), library); assertEquals("from Java, after\nfrom C\n", Files.readString(file).replace("\r\n", "\n"), library);
+		}
+	}
+	/** A program that does not use C's library hears nothing of it. */
+	@Test void withoutC() throws Exception {
+		var classes = Twice.javac(Path.of("target", "without-c").toAbsolutePath(), Map.of("P.java", "class P { public static void main(String[] a) { System.out.println(a.length); } }"));
+		for (var t : List.of(Target.WINDOWS_X64, Target.WINDOWS_ARM64)) { var b = new Build(); b.target = t; b.main = "P"; var out = classes.resolveSibling(t.title() + ".exe"); b.run(List.of(classes), out); assertEquals(Set.of("kernel32.dll"), Support.libraries(Files.readAllBytes(out))); }
 	}
 
 	/** A program for Linux, made on any system: alone when it needs nobody, with C's library when it asks for it, and no wrong name goes through. */
@@ -74,6 +99,16 @@ class StartedTest {
 		}
 		assertTrue(assertThrows(IllegalArgumentException.class, () -> elf(Target.LINUX_X64, "@Export(name = \"go\") static int go(int n) { return n; }", "go")).getMessage().contains("it must take nothing"));
 	}
+	/** What a program needs decides how old a Linux it runs on: nothing newer than glibc 2.17, unless it calls something that came later. */
+	@Test void oldest() throws Exception {
+		for (var t : List.of(Target.LINUX_X64, Target.LINUX_ARM64)) {
+			var classes = Twice.javac(Path.of("target", "oldest-" + t.title()).toAbsolutePath(), Map.of("Ages.java", Files.readString(Path.of("src/test/imports/linux/Ages.java")))); var b = new Build(); b.target = t; b.main = "Ages"; b.libraries = List.of(data(t, classes.resolveSibling(t.title()))); var out = classes.resolveSibling(t.title() + ".program"); b.run(List.of(classes), out); var elf = ByteBuffer.wrap(Files.readAllBytes(out)).order(ByteOrder.LITTLE_ENDIAN);
+			assertEquals(List.of("libc.so.6", "libdl.so.2", "libpthread.so.0"), needed(elf)); var all = versions(elf); assertTrue(all.size() > 1 || t.arm()); for (var v : all) assertTrue(ModuleDescriptor.Version.parse(v.replace("GLIBC_", "")).compareTo(ModuleDescriptor.Version.parse("2.17")) <= 0, v);
+			assertTrue(versions(elf(t, "@Import(name = \"memfd_create\") static native int memory(Address name, int how); @Export(name = \"go\") static int go() { return memory(Address.fromLong(0), 0); }", "go")).contains("GLIBC_2.27"));
+			assertTrue(assertThrows(IOException.class, () -> elf(t, "@Import(name = \"dlopenn\", module = \"dl\") static native int f(); @Export(name = \"go\") static int go() { return f(); }", "go")).getMessage().contains("undefined symbol: dlopenn"));
+		}
+	}
+	private static Set<String> versions(ByteBuffer elf) { var r = new TreeSet<String>(); var m = Pattern.compile("GLIBC_[0-9.]+").matcher(new String(elf.array(), StandardCharsets.ISO_8859_1)); while (m.find()) r.add(m.group()); return r; }
 	private static ByteBuffer elf(Target t, String members, String entry) throws Exception {
 		var classes = Twice.javac(Path.of("target", "linked").toAbsolutePath(), Map.of("P.java", "import j2n.*; class P { " + members + " }")); var b = new Build(); b.target = t; b.entry = entry; var out = classes.resolveSibling("p"); b.run(List.of(classes), out); return ByteBuffer.wrap(Files.readAllBytes(out)).order(ByteOrder.LITTLE_ENDIAN);
 	}

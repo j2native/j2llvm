@@ -38,7 +38,7 @@ public final class Build {
 		}
 	}
 	private static long ms(long from, long to) { return (to - from) / 1_000_000; }
-	private byte[] object(Toolchain tools, String ir, boolean assembly) { return Llvm.compile(tools.llvm(), ir, target, cpu == null ? target.cpu : cpu, passes(level), assembly); }
+	byte[] object(Toolchain tools, String ir, boolean assembly) { return Llvm.compile(tools.llvm(), ir, target, cpu == null ? target.cpu : cpu, passes(level), assembly); }
 	private Compiler compiler(List<byte[]> classes) {
 		var c = new Compiler(classes, target, messages, heap || main != null); c.fused |= cpu != null && !cpu.equals("x86-64") && !cpu.equals("x86-64-v2"); c.small = small(level); c.library = entry == null && main == null; return c;
 	}

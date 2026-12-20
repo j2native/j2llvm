@@ -27,6 +27,12 @@ final class Support {
 		}
 		return r;
 	}
+	/** The libraries that a program for Windows asks for, from its import table. */
+	static Set<String> libraries(byte[] exe) {
+		var b = ByteBuffer.wrap(exe).order(ByteOrder.LITTLE_ENDIAN); int pe = b.getInt(60), sections = pe + 24 + b.getShort(pe + 20), all = b.getShort(pe + 6); var r = new TreeSet<String>(); if (b.getInt(pe + 24 + 120) == 0) return r;
+		IntUnaryOperator place = at -> { for (int i = 0; i < all; i++) { var s = sections + i * 40; if (at >= b.getInt(s + 12) && at < b.getInt(s + 12) + b.getInt(s + 16)) return at - b.getInt(s + 12) + b.getInt(s + 20); } throw new IllegalStateException("no section holds " + at); };
+		for (int p = place.applyAsInt(b.getInt(pe + 24 + 120)); b.getInt(p + 12) != 0; p += 20) r.add(text(b, place.applyAsInt(b.getInt(p + 12))).toLowerCase(Locale.ROOT)); return r;
+	}
 	private static String text(ByteBuffer b, int at) {
 		var s = new StringBuilder(); for (int i = at; i < b.limit() && b.get(i) != 0; i++) s.append((char) b.get(i)); return s.toString();
 	}

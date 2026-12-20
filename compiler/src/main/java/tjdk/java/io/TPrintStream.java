@@ -11,6 +11,8 @@ public final class TPrintStream {
 	public void print(Object o) { print(String.valueOf(o)); }
 	public void print(int v) { print(String.valueOf(v)); }
 	public void print(long v) { print(String.valueOf(v)); }
+	public void print(double v) { print(String.valueOf(v)); }
+	public void print(float v) { print(String.valueOf(v)); }
 	public void print(char v) { print(String.valueOf(v)); }
 	public void print(boolean v) { print(String.valueOf(v)); }
 	public void print(char[] v) { print(new String(v)); }
@@ -19,6 +21,8 @@ public final class TPrintStream {
 	public void println(Object o) { println(String.valueOf(o)); }
 	public void println(int v) { println(String.valueOf(v)); }
 	public void println(long v) { println(String.valueOf(v)); }
+	public void println(double v) { println(String.valueOf(v)); }
+	public void println(float v) { println(String.valueOf(v)); }
 	public void println(char v) { println(String.valueOf(v)); }
 	public void println(boolean v) { println(String.valueOf(v)); }
 	public void println(char[] v) { println(new String(v)); }

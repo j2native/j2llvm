@@ -9,9 +9,16 @@ import j2llvm.rt.*;
  * writes out what it still holds afterwards.
  */
 final class Start {
-	static final String STACK = "j2n_stack", EXIT = "j2n_exit", BEGIN = "j2n_begin";
-	/** The one function of C that is in no library on Linux: every program brings its own. */
-	static final String LAST = "atexit";
+	static final String STACK = "j2n_stack", EXIT = "j2n_exit", BEGIN = "j2n_begin", WITH_C = "j2n_with_c";
+
+	/** What C's own start-up code says to its library on Windows before anything else: this is a program with a console. Without it C does not tell the system when it sends the output elsewhere. */
+	static Map<String, String> told(Set<String> libraries) {
+		var r = new TreeMap<String, String>(); for (var l : libraries) if (l.equals("msvcrt.dll")) r.put("__set_app_type", l); else if (l.equals("ucrtbase.dll")) r.put("_set_app_type", l); else if (l.startsWith("api-ms-win-crt-")) r.putIfAbsent("_set_app_type", "api-ms-win-crt-runtime-l1-1-0.dll"); return r;
+	}
+	static String withC(Target t, String begin, Set<String> functions) {
+		var r = new StringBuilder("target triple = \"" + t.triple + "\"\ndeclare i32 @\"" + begin + "\"()\n"); for (var f : functions) r.append("declare dllimport void @").append(f).append("(i32)\n");
+		r.append("define i32 @" + WITH_C + "() nounwind {\n"); for (var f : functions) r.append("  call void @").append(f).append("(i32 1)\n"); return r.append("  %r = call i32 @\"").append(begin).append("\"()\n  ret i32 %r\n}\n").toString();
+	}
 
 	/** A call to the kernel, in LLVM's text: the number as an i32, then six numbers. */
 	static String kernel(Target t, String... a) {
@@ -22,7 +29,7 @@ final class Start {
 
 	/** What an object file asks for, and the beginning of a program. */
 	static String text(Set<String> missing, Target t, Doors.Entry entry, boolean c) {
-		var r = new StringBuilder(); if (missing.contains(LAST)) r.append("declare i32 @__cxa_atexit(ptr, ptr, ptr)\ndefine hidden i32 @atexit(ptr %f) nounwind {\n  %r = tail call i32 @__cxa_atexit(ptr %f, ptr null, ptr null)\n  ret i32 %r\n}\n");
+		var r = new StringBuilder();
 		if (entry != null || missing.contains(EXIT)) r.append(end(t, entry != null && c)); if (entry == null) return r.toString();
 		for (var l : t.arm() ? ARM64 : X64) r.append("module asm \"").append(l).append("\"\n");
 		var type = (entry.gives() ? "i32" : "void") + " @\"" + entry.name() + "\"("; var run = "call " + type + (entry.takes() ? "i32 %n, ptr %all" : "") + ")\n"; run = entry.gives() ? "  %code = " + run : "  " + run + "  %code = add i32 0, 0\n";

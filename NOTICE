@@ -12,6 +12,9 @@ TeaVM's class library (org.teavm.classlib), Copyright 2014 Alexey Andreev, Apach
 
 Double.toString and Float.toString follow Raffaello Giulietti, "The Schubfach way to render doubles".
 
+The names, places and versions in compiler/src/main/resources/j2llvm/glibc.txt were read from the table that zig keeps for the same purpose
+(lib/libc/glibc/abilists), https://ziglang.org, Copyright (c) Zig contributors, MIT licence.
+
 The jar that ends in -all holds picocli, https://picocli.info, Copyright 2017 Remko Popma, Apache License, Version 2.0.
 LLVM and its linker are not part of any file here. They are fetched from https://github.com/mstorsjo/llvm-mingw when first used, under their
 own licence (Apache License, Version 2.0, with LLVM Exceptions).
