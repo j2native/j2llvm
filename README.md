@@ -150,13 +150,13 @@ With `--heap`, or `--main` for a program with a `main(String[])`, an object is a
 | the same source, as a Windows program | j2llvm | TeaVM's C, then clang `-Oz -flto` |
 |---|---|---|
 | a `HashMap`, an `ArrayList` and a `StringBuilder`, 1,000 entries | **11,776 bytes** | 50,176 |
-| [jr](https://github.com/jarrunner/jr) 1.9.0, a launcher for Java apps: 117 files, 10,965 lines, unchanged | **281,600 bytes** | 678,400 |
+| [jr](https://github.com/jarrunner/jr) 1.9.0, a launcher for Java apps: 117 files, 10,965 lines, unchanged | **282,112 bytes** | 678,400 |
 
-Both exes of jr have the same icon, manifest and version text. They were compared in 1,280 launches with random settings, command lines and sets of installed Javas: the same output and exit code every time. jr's own tests for downloads and updates pass as well.
+Both exes of jr have the same icon, manifest and version text. They were compared in launches with random settings, command lines and sets of installed Javas, 1,280 with a first version of the exe and 500 with this one: the same output and exit code every time. jr's own tests for downloads and updates passed as well.
 
-One difference got through all of that and was found a day later: a windowed app that crashed at its start showed no error window. A C program begins by telling C's library that it has a console, and a program from this compiler did not. Now it does when it uses that library on Windows, and a test holds it. Signing and jr on Linux have been compared since then too, there also for ARM64 under emulation. Not tried: Windows on ARM64, macOS, and installed apps.
+One difference got through the first round and was found a day later: a windowed app that crashed at its start showed no error window. A C program begins by telling C's library that it has a console, and a program from this compiler did not. Now it does when it uses that library on Windows, and the window is there. Signing and jr on Linux have been compared since then too, there also for ARM64 under emulation. Not tried: Windows on ARM64, macOS, and installed apps.
 
-Two things beside the Java source are needed for that exe. jr calls functions of C's library (`fopen`, `fputs`, `time`), so it is linked with Windows' own `msvcrt.dll`, where TeaVM's build brings a C runtime along. And one Windows function takes a structure by value, which `@Import` cannot express, so jr has a C macro for it; here it is a C file of three lines, compiled with clang. A program that does not ask for such things needs neither.
+Two things beside the Java source are needed for that exe. jr calls functions of C's library (`fopen`, `fputs`, `time`), so it is linked with the one that is part of Windows, the UCRT, as the shipped exe is. It has to be that one: jr also looks for it by name while it runs, and with the older `msvcrt.dll` there would be two. And one Windows function takes a structure by value, which `@Import` cannot express, so jr has a C macro for it; here it is a C file of three lines, compiled with clang. A program that does not ask for such things needs neither.
 
 ## The experiments
 
